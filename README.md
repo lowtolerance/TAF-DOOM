@@ -41,6 +41,8 @@ To play the original, put your own `doom.wad` or `doom2.wad` in `games/`, or nam
 | G, H, Ctrl+B | Brightness, status bar, block size |
 | F1, Ctrl+X | All keys, leave |
 
+In a browser, don't hold Ctrl to fire while you walk with W. Ctrl+W closes the tab. Use F, or the mouse.
+
 **Holding keys.** Doom needs to know when you let go of a key, and most terminals never say. The browser does, and so do terminals with the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/). Anywhere else the app works from key repeat: a tap walks about half a second, and R keeps you moving with both hands free.
 
 ## Over a network
@@ -68,6 +70,8 @@ await play(transport, doom)        // you own the transport
 await ui.push(doom, { colors })    // or from inside an app
 ```
 
+A bulletin board can also run `src/door.js` as a child process that serves all its callers. Its messages are listed at the top of the file. NIGHTLINE's DOOM door works this way.
+
 With `ui.push`, grant what you have: `keyboard` (key releases), `link` (frame pacing), `sound`, `blocks`, `colors: 16`.
 
 `taf-doom/pixels` is a general pixel surface and knows nothing about Doom. Give it 8-bit pixels and a palette, and it finds the best character and two colors for each cell.
@@ -75,7 +79,7 @@ With `ui.push`, grant what you have: `keyboard` (key releases), `link` (frame pa
 ## Layout
 
 - `engine/doom` is the C engine. `taf.c` is the platform layer. `npm run build` compiles it to `engine/doom.wasm`.
-- `src` has `engine` (loads the WebAssembly), `pixels`, `text`, `keyboard`, `player` (the app), and `host`, `cli` and `web` for running it.
+- `src` has `engine` (loads the WebAssembly), `pixels`, `text`, `keyboard`, `player` (the app), and `host`, `cli`, `web` and `door` for running it.
 - `web` is the page.
 
 ## What was tested

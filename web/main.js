@@ -115,6 +115,8 @@ function key(event, down) {
 }
 const letGo = () => { for (const name of pressed) keyboard.event(name, false); pressed.clear(); keyboard.buttons(0); };
 let page = null, state = null;
+// Ctrl to fire and W to walk is also "close this tab", and a page may only ask first.
+addEventListener('beforeunload', e => { if (page) e.preventDefault(); });
 addEventListener('keydown', e => key(e, true)); addEventListener('keyup', e => key(e, false)); addEventListener('blur', letGo);
 document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
 canvas.addEventListener('mousedown', e => {

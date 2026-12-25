@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+test('the door serves callers of different kinds from one process', async () => {
+  const saves = mkdtempSync(join(tmpdir(), 'doom-')), child = fork(fileURLToPath(new URL('../src/door.js', import.meta.url)), { serialization: 'advanced' });
+  const got = { a: { frames: 0, clips: 0, plays: 0 }, b: { frames: 0, clips: 0, plays: 0 } };
+  let taking = true;
+  try {
+    await new Promise((ok, no) => {
+      child.once('error', no);
+      child.on('message', m => {
+        if (m.t === 'ready') return ok();
+        const g = got[m.id];
+        if (m.t === 'frame') { g.frames++; g.last = m; if (m.id !== 'a' || taking) child.send({ t: 'shown', id: m.id }); }
+        if (m.t === 'probe') child.send({ t: 'heard', id: m.id });
+        if (m.t === 'clip') g.clips++;
+        if (m.t === 'play') g.plays++;
+        if (m.t === 'end') g.end = m;
+      });
+    });
+    child.send({ t: 'open', id: 'a', cols: 80, rows: 24, saves: join(saves, '1'), sound: true });
+    child.send({ t: 'open', id: 'b', cols: 80, rows: 24, saves: join(saves, '2'), colors: 16 });
+    const key = (id, name) => child.send({ t: 'key', id, key: name.length === 1 ? { name: 'char', ch: name } : { name } });
+    await sleep(500);
+    for (let i = 0; i < 4; i++) { key('a', 'enter'); key('b', 'enter'); await sleep(300); }
+    await sleep(1800);
+    const text = g => String.fromCodePoint(...[...g.last.ch].slice(-80).map(c => c || 32));
+    assert.match(text(got.a), /100%.*E1M1/); assert.match(text(got.b), /100%.*E1M1/);
+    const before = got.a.frames; await sleep(1000);
+    assert.ok(got.a.frames - before > 25, `${got.a.frames - before} frames`);
+    child.send({ t: 'press', id: 'a', name: 'ctrl', down: true }); await sleep(200); child.send({ t: 'press', id: 'a', name: 'ctrl', down: false }); await sleep(300);
+    assert.ok(got.a.plays > 0 && got.a.clips > 0); assert.equal(got.b.plays, 0);
+    assert.ok([...got.b.last.fg, ...got.b.last.bg].every(c => c < 16));
+
+    // Nobody takes caller a's frames for two seconds: the level clock must not move much.
+    const time = () => Number(text(got.a).match(/(\d+):(\d\d)\s*$/)[2]), at = time();
+    taking = false; await sleep(3000); taking = true; child.send({ t: 'shown', id: 'a' }); await sleep(250);
+    assert.ok(time() - at <= 2, `${at} to ${time()}`);
+
+    for (const k of ['f2', 'enter', 'h', 'i', 'enter']) { key('a', k); await sleep(200); }
+    assert.ok(readdirSync(join(saves, '1')).some(f => /^doomsav/.test(f)), readdirSync(join(saves, '1')).join());
+    key('b', 'f12'); await sleep(200);
+    assert.equal(got.b.end.reason, 'left');
+    child.send({ t: 'close', id: 'a' }); await sleep(200);
+    assert.equal(got.a.end.reason, 'closed');
+  } finally { child.disconnect(); await new Promise(r => child.once('exit', r)); rmSync(saves, { recursive: true, force: true }); }
+});

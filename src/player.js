@@ -30,7 +30,7 @@ export function fit(cols, rows) {
 /**
  * module and wad as for Doom. storage(ui) or a storage object keeps saved games.
  * Services a host may grant: keyboard (a Keyboard), sound, blocks, colors (16 for classic
- * terminals), link ({ busy, probe() } to pace frames), stats(info) to watch.
+ * terminals), link ({ busy, probe(), heard } to pace frames, where heard counts answers to probe), stats(info) to watch.
  */
 export function createDoom({ module, wad, name, game = 'freedoom', storage, args, clock = () => performance.now() }) {
   return async function doom(ui) {
@@ -40,7 +40,7 @@ export function createDoom({ module, wad, name, game = 'freedoom', storage, args
     let blocks = BLOCKS.includes(ui.services.blocks) ? ui.services.blocks : 'quadrant';
     let gamma = classic ? 1.5 : 1.3, bar = 'auto', help = false, cruise = false;
     let state = engine.state, shown = '', quality = 1, calm = 0, waiting = 0, sent = 0, answered = false;
-    let due = clock(), queue = [], frame = null, painted = 0, skipped = 0;
+    let heard = 0, due = clock(), queue = [], frame = null, painted = 0, skipped = 0;
     const down = new Map();
 
     const classicBar = () => bar === 'doom' || bar === 'auto' && ui.cols >= 132 && ui.rows >= 40;
@@ -70,6 +70,7 @@ export function createDoom({ module, wad, name, game = 'freedoom', storage, args
     // Wait for the terminal, not just the socket: it answers a question after each frame. Too many
     // unanswered means it is still drawing old frames, so skip some and send less detail.
     function ready() {
+      if (link?.heard > heard) { answered = true; waiting = Math.max(0, waiting - (link.heard - heard)); heard = link.heard; }
       if (answered && waiting > 0 && clock() - sent > 2000) waiting = 0;
       const slow = link?.busy || answered && waiting > 3;
       if (slow) { skipped++; calm = 0; if (skipped % 3 === 0) quality = Math.min(QUALITY.length - 1, quality + 1); }

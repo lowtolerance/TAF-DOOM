@@ -7,7 +7,7 @@
   "license": "GPL-2.0-or-later",
   "engines": { "node": ">=22.5" },
   "bin": { "taf-doom": "src/cli.js" },
-  "exports": { ".": "./src/index.js", "./pixels": "./src/pixels.js" },
+  "exports": { ".": "./src/index.js", "./pixels": "./src/pixels.js", "./door": "./src/door.js" },
   "scripts": {
     "start": "node src/cli.js",
     "web": "node src/cli.js --web",
