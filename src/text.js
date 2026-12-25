@@ -39,7 +39,7 @@ export function panel(s, rows, ink, { classic, foot = '', wide = 0 } = {}) {
     const at = y + 1 + i, bg = r.on ? ink.edge : ink.dark;
     if (r.on) s.fill(x + 1, at, inner, 1, ' ', { bg });
     if (r.title) return void s.put(x + 1 + (inner - r.text.length >> 1), at, r.text, { fg: r.quiet ? ink.quiet : ink.red, bg, at: 1 });
-    if (r.on) s.put(x + 2, at, '►', { fg: ink.gold, bg });
+    if (r.on) s.put(x + 2, at, classic ? '>' : '►', { fg: ink.gold, bg });
     s.put(x + 4, at, r.text.slice(0, inner - 4), { fg: r.on ? ink.bright : ink.text, bg });
     if (r.value !== undefined) s.put(x + inner - r.value.length, at, r.value, { fg: ink.gold, bg });
   });
@@ -78,8 +78,9 @@ export function statusRow(s, y, st, ink, extra = '') {
   s.fill(0, y, s.cols, 1, ' ', { bg: ink.dark });
   const bg = ink.dark, bit = (x, text, fg, at = 1) => s.put(x, y, text, { fg, bg, at });
   let x = 1;
-  x = bit(x, '♥ ', ink.red); x = bit(x, `${st.health}%`.padEnd(5), st.health <= 25 ? ink.red : ink.bright);
-  x = bit(x, '♦ ', st.armorType === 2 ? ink.blue : ink.green); x = bit(x, `${st.armor}%`.padEnd(5), ink.bright);
+  const classic = ink.dark === 0; // CP437 has these hearts among its control codes, so few lines carry them
+  x = bit(x, classic ? 'Health ' : '♥ ', ink.red); x = bit(x, `${st.health}%`.padEnd(5), st.health <= 25 ? ink.red : ink.bright);
+  x = bit(x, classic ? 'Armor ' : '♦ ', st.armorType === 2 ? ink.blue : ink.green); x = bit(x, `${st.armor}%`.padEnd(5), ink.bright);
   x = bit(x, WEAPONS[st.weapon] ?? '', ink.quiet, 0) + 1;
   if (st.ammo >= 0) x = bit(x, String(st.ammo), st.ammo ? ink.gold : ink.red) + 1;
   [[1, 8, ink.blue], [2, 16, ink.gold], [4, 32, ink.red]].forEach(([card, skull, c]) => { if (st.keys & (card | skull)) x = bit(x, '■', c); });
