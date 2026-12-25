@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Doom in text mode</title>
+<meta name="claude:search" content="Doom running in text mode, drawn with nothing but colored text characters. A playable first-person shooter for keyboard, mouse or touch, with sound, using the free Freedoom game data. Dark red retro terminal look. Built on TAF, a text mode application framework.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<script type="importmap">{ "imports": {
+  "@lowtolerance/taf/term/screen": "./taf/term/screen.js", "@lowtolerance/taf/term/decoder": "./taf/term/decoder.js",
+  "@lowtolerance/taf/session": "./taf/session/index.js", "@lowtolerance/taf/runtime": "./taf/runtime/index.js",
+  "@lowtolerance/taf/term/cp437": "./taf/term/cp437.js", "@lowtolerance/taf/term/width": "./taf/term/width.js",
+  "node:string_decoder": "./shims.js", "node:events": "./shims.js", "node:fs": "./shims.js", "node:fs/promises": "./shims.js", "node:path": "./shims.js", "node:crypto": "./shims.js"
+} }</script>
+<style>
+:root { color-scheme: dark; --bg: #0d0404; --ink: #f0e2d2; --red: #c8281c; --deep: #3a0c08; --gold: #ffc440; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.5 "DejaVu Sans Mono", Menlo, Consolas, monospace; overflow: hidden; overscroll-behavior: none; }
+body { display: flex; flex-direction: column; height: 100dvh; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+#stage { flex: 1; position: relative; min-height: 0; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+button { font: inherit; color: var(--ink); background: var(--deep); border: 1px solid var(--red); min-height: 44px; padding: 0 14px; border-radius: 4px; touch-action: none; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: radial-gradient(circle at 50% 35%, #5a120c, var(--bg) 70%); }
+#start[hidden] { display: none; }
+#start h1 { margin: 0; font-size: clamp(30px, 8vw, 52px); line-height: 1.05; color: #ff5a44; }
+#start p { margin: 0; max-width: 46ch; font-size: 15px; }
+#go { background: var(--red); font-weight: bold; font-size: 18px; min-height: 52px; padding: 0 28px; }
+#go:disabled { background: var(--deep); cursor: default; }
+#bar { width: min(320px, 70vw); height: 8px; background: #2a0a07; } #bar i { display: block; height: 100%; width: 0; background: var(--gold); }
+#start small { font-size: 13px; color: #c4a898; max-width: 52ch; } #start a { color: var(--gold); }
+#pads { display: none; }
+.touch.playing #pads { display: grid; grid-template-columns: 150px 150px; justify-content: space-between; gap: 12px; align-items: end; padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); background: #160605; }
+#stick { width: 140px; height: 140px; border-radius: 50%; background: #2a0a07; border: 1px solid var(--red); position: relative; touch-action: none; }
+#stick i { position: absolute; width: 56px; height: 56px; left: 41px; top: 41px; border-radius: 50%; background: var(--red); }
+#mid { grid-column: 1 / -1; order: -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } #mid button { padding: 0 4px; font-size: 14px; }
+#act { display: grid; gap: 8px; } #fire { height: 88px; background: var(--red); font-weight: bold; border-radius: 12px; font-size: 18px; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .touch.playing #pads { position: absolute; left: 0; right: 0; bottom: 0; background: none; padding-inline: max(14px, env(safe-area-inset-left)); pointer-events: none; opacity: .72; }
+  .touch.playing #pads { grid-template-columns: 150px minmax(0, 1fr) 150px; }
+  .touch #mid { grid-column: auto; order: 0; }
+  .touch #pads > * { pointer-events: auto; } .touch #mid { display: flex; justify-content: center; } .touch #mid button { flex: 0 1 74px; }
+}
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="screen" tabindex="0" aria-label="Doom, drawn in text characters"></canvas>
+  <section id="start">
+    <h1>Doom in text mode</h1>
+    <p id="say">Every frame is made of colored text characters, 35 times a second.</p>
+    <div id="bar"><i></i></div>
+    <button id="go" disabled>Loading</button>
+    <small id="keys">Move W S or arrows, step aside A D, fire F or Ctrl, open Space, weapons 1 to 7, map Tab, menu Esc. Click the picture to aim with the mouse. F1 lists every key.</small>
+    <small>Runs on <a href="https://github.com/lowtolerance/TAF">TAF</a>. Game data by the <a href="https://freedoom.github.io">Freedoom</a> project. Engine from id Software's GPL release, by way of <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a>.</small>
+  </section>
+</main>
+<div id="pads">
+  <div id="stick" aria-label="Move and turn"><i></i></div>
+  <div id="mid"><button data-key="escape">Menu</button><button data-key="tab">Map</button><button id="weapon">Weapon</button><button id="size">Detail</button></div>
+  <div id="act"><button data-key=" " id="use">Use</button><button id="fire" data-key="ctrl">Fire</button></div>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

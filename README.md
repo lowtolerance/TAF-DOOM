@@ -1,0 +1,91 @@
+# taf-doom
+
+Doom in a terminal, as a [TAF](https://github.com/lowtolerance/TAF) application. Every frame is colored text characters, at Doom's full 35 frames a second. 80x25 is enough to play. A 160x50 window shows almost every pixel.
+
+Menus, messages and the status bar are printed as real text, so they stay sharp at any size.
+
+## Play
+
+You need Node.js 22.5 or newer, and git.
+
+```sh
+npm install
+npm run get-game      # fetches Freedoom, a free game for the Doom engine
+npm start             # in this terminal
+npm run web           # in the browser, at http://127.0.0.1:3666, with sound
+npm run telnet        # for callers, at telnet 127.0.0.1 2323
+```
+
+To play the original, put your own `doom.wad` or `doom2.wad` in `games/`, or name it: `npm start -- /path/to/doom.wad`.
+
+| Option | Effect |
+| --- | --- |
+| `--blocks half`, `quadrant` or `sextant` | How finely to draw. `quadrant` is the default. `sextant` is sharpest, but needs a font with Unicode 13 block characters |
+| `--ansi` | For classic BBS terminals: 16 colors and CP437 blocks. Telnet callers with one get this by themselves |
+| `--warp "1 3"`, `--skill 4` | Start on a level |
+| `--saves <dir>` | Where saved games go |
+| `--host <address>` | Listen beyond this computer, with `--telnet` or `--web`. Telnet is not encrypted |
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| W S or up, down | Walk |
+| Left, right | Turn |
+| A D | Step aside |
+| F or Ctrl | Fire |
+| Space or E | Open doors, use switches |
+| 1 to 7 | Weapons |
+| Tab, Esc | Map, menu |
+| R | Keep running, until you press it again |
+| G, H, Ctrl+B | Brightness, status bar, block size |
+| F1, Ctrl+X | All keys, leave |
+
+**Holding keys.** Doom needs to know when you let go of a key, and most terminals never say. The browser does, and so do terminals with the [kitty keyboard protocol](https://sw.kovidgoyal.net/kitty/keyboard-protocol/). Anywhere else the app works from key repeat: a tap walks about half a second, and R keeps you moving with both hands free.
+
+## Over a network
+
+Measured on E1M1, walking and turning without a pause, with truecolor quadrants:
+
+| Window | KB a second |
+| --- | --- |
+| 80x25, 16 colors | 146 |
+| 80x25 | 1,000 |
+| 120x40 | 2,700 |
+| 160x50, sextants | 4,200 |
+
+Standing still costs 1 to 32. After each frame the app asks the terminal to answer. If answers fall behind, it skips frames and then gives up fine color, so a slow line looks rougher but does not lag further and further behind.
+
+Each caller has a Doom of their own. Four Telnet callers together added about 80 MB to the server. They share one copy of the game file.
+
+## Use it from another TAF app
+
+```js
+import { createDoom, folderStorage, loadEngine, loadGame, play } from 'taf-doom'
+
+const doom = createDoom({ module: loadEngine(), ...loadGame(), storage: () => folderStorage(`saves/${callerId}`) })
+await play(transport, doom)        // you own the transport
+await ui.push(doom, { colors })    // or from inside an app
+```
+
+With `ui.push`, grant what you have: `keyboard` (key releases), `link` (frame pacing), `sound`, `blocks`, `colors: 16`.
+
+`taf-doom/pixels` is a general pixel surface and knows nothing about Doom. Give it 8-bit pixels and a palette, and it finds the best character and two colors for each cell.
+
+## Layout
+
+- `engine/doom` is the C engine. `taf.c` is the platform layer. `npm run build` compiles it to `engine/doom.wasm`.
+- `src` has `engine` (loads the WebAssembly), `pixels`, `text`, `keyboard`, `player` (the app), and `host`, `cli` and `web` for running it.
+- `web` is the page.
+
+## What was tested
+
+All 36 Freedoom Phase 1 levels load and run ten seconds of busy play. Saving, loading, menus, quitting, a Linux terminal, Telnet with four callers, and Chrome at desktop and phone sizes were checked by automated play.
+
+Not tested: the original Doom files, Freedoom Phase 2, Windows Terminal, SyncTERM and SSH.
+
+Known limits: no music, no multiplayer, and sound only in the browser.
+
+## License
+
+GPL-2.0-or-later, because the engine is. That covers this whole project, including `src/pixels.js`. The engine is id Software's Doom by way of Chocolate Doom and [doomgeneric](https://github.com/ozkl/doomgeneric) (commit e257a09). Changes made here: raised limits, time and files handed to the host, menus and messages handed over as text. Freedoom is a separate download under a BSD license.

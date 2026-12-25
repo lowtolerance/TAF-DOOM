@@ -1,0 +1,22 @@
+{
+  "name": "taf-doom",
+  "version": "0.1.0",
+  "description": "Doom in a terminal, as a TAF application",
+  "private": true,
+  "type": "module",
+  "license": "GPL-2.0-or-later",
+  "engines": { "node": ">=22.5" },
+  "bin": { "taf-doom": "src/cli.js" },
+  "exports": { ".": "./src/index.js", "./pixels": "./src/pixels.js" },
+  "scripts": {
+    "start": "node src/cli.js",
+    "web": "node src/cli.js --web",
+    "telnet": "node src/cli.js --telnet",
+    "get-game": "node scripts/get-game.js",
+    "build": "sh scripts/build-engine.sh",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@lowtolerance/taf": "git+https://github.com/lowtolerance/TAF.git#7c2506629929dc82460f7978a5bdd521094fdc8a"
+  }
+}

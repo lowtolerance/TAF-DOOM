@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+import { parseArgs } from 'node:util';
+import { createServer } from 'node:net';
+import { Disconnected } from '@lowtolerance/taf/session';
+import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
+import { telnetTransport } from '@lowtolerance/taf/transport/telnet';
+import { app, loadEngine, loadGame } from './game.js';
+import { memoryStorage } from './engine.js';
+import { createDoom } from './player.js';
+import { play } from './host.js';
+import { BLOCKS } from './pixels.js';
+
+const usage = `Usage: taf-doom [game.wad] [options]
+
+  --warp <level>    start on a level: "1 1" for E1M1, "7" for MAP07
+  --skill <1-5>     how hard, with --warp
+  --blocks <kind>   half, quadrant (default) or sextant (sharpest, if your font has it)
+  --ansi            classic BBS terminal: 16 colors and CP437 blocks
+  --saves <dir>     where saved games go (default: saves)
+  --telnet [port]   let callers play over Telnet (default port 2323, this computer only)
+  --host <address>  the address to listen on, for --telnet and --web
+  --web [port]      play in the browser (default port 3666)`;
+let parsed;
+try {
+  parsed = parseArgs({ allowPositionals: true, options: { warp: { type: 'string' }, skill: { type: 'string' }, blocks: { type: 'string', default: 'quadrant' }, ansi: { type: 'boolean' },
+    saves: { type: 'string', default: 'saves' }, telnet: { type: 'boolean' }, web: { type: 'boolean' }, host: { type: 'string', default: '127.0.0.1' }, help: { type: 'boolean', short: 'h' } } });
+} catch (error) { console.error(`${error.message}\n\n${usage}`); process.exit(2); }
+const { values: flags, positionals } = parsed;
+if (flags.help) { console.log(usage); process.exit(); }
+if (!BLOCKS.includes(flags.blocks)) { console.error(`--blocks takes ${BLOCKS.join(', ')}.`); process.exit(2); }
+const port = Number(positionals.find(p => /^\d+$/.test(p))) || (flags.web ? 3666 : 2323), path = positionals.find(p => !/^\d+$/.test(p));
+const args = [...(flags.warp ? ['-warp', ...flags.warp.split(/[\s,]+/)] : []), ...(flags.skill ? ['-skill', flags.skill] : [])];
+const services = { blocks: flags.blocks, ...(flags.ansi && { colors: 16 }) };
+
+try {
+  if (flags.web) await (await import('./web.js')).serve({ port, host: flags.host, path });
+  else if (flags.telnet) {
+    // Each caller gets a Doom of their own, about 32 MB. The game file is shared between them.
+    const game = loadGame(path), doom = createDoom({ module: loadEngine(), ...game, args, storage: () => memoryStorage() });
+    createServer(socket => telnetTransport(socket, { allowPlaintext: true }, async transport => {
+      try { await play(transport, doom, services); } catch (error) { if (!(error instanceof Disconnected)) console.error(error); }
+      finally { transport.close(); }
+    })).listen(port, flags.host, () => console.log(`Doom is answering at telnet ${flags.host} ${port}`));
+  } else {
+    const doom = app({ path, saves: flags.saves, args }), terminal = stdioTransport();
+    let end;
+    try { end = await play(terminal, doom, services); } catch (error) { if (!(error instanceof Disconnected)) throw error; } finally { terminal.close(); }
+    if (end?.error) throw end.error;
+  }
+} catch (error) { console.error(error.message); process.exitCode = 1; }
