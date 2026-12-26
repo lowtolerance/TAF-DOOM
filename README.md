@@ -91,7 +91,7 @@ Not tested: the original Doom files, Freedoom Phase 2, Windows Terminal, SyncTER
 
 **Sound and music** go through TAF's audio engine, kept in `vendor/` until it is published. Music plays on an emulated FM card with the instruments in your game file. In a terminal it needs PipeWire, PulseAudio, ALSA, SoX or FFplay. Windows needs nothing extra, but sound there has not been tried yet.
 
-Known limits: no multiplayer. Telnet callers play in silence, and a bulletin board's door passes on effects but not music.
+Known limits: no multiplayer. Telnet callers play in silence. A bulletin board's web callers hear effects, and music if the board asks for it.
 
 ## License
 

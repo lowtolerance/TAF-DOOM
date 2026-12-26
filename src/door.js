@@ -3,7 +3,7 @@
 // that happens here can slow down or stop the board.
 //
 // From the board, each with the caller's id:
-//   { t: 'open', id, cols, rows, saves, colors?, blocks?, sound? }   colors: 16 for classic terminals
+//   { t: 'open', id, cols, rows, saves, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
 //   { t: 'key', id, key }                a TAF key event, from a terminal that reports presses only
 //   { t: 'press', id, name, down }       a key going down or up, where the terminal can tell
 //   { t: 'resize', id, cols, rows }
@@ -16,12 +16,17 @@
 //   { t: 'probe', id }                   ask the terminal to answer once it has drawn everything so far
 //   { t: 'clip', id, clip, rate, data }  a sound, sent before it is first played. 8-bit samples
 //   { t: 'play' | 'mix', id, clip, channel, volume, pan }, { t: 'stop', id, channel }
+//   { t: 'score', id, song, split, voices, data }   a song, sent before it is first played: its file, then
+//                                        from byte split the FM instruments, for TAF's audio engine
+//   { t: 'song', id, song, volume }      play it from the start, over and over. volume is 0 to 127
+//   { t: 'song-volume', id, volume }, { t: 'song-pause' | 'song-resume' | 'song-stop', id }
 //   { t: 'end', id, reason, error? }     'quit', 'left', 'closed' or 'error'
 //
 // A caller whose frame is not taken for a while is paused, so a sysop breaking in is not fatal.
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
 import { runApp } from '@lowtolerance/taf/runtime';
+import { doomBank } from './audio.js';
 import { createDoom } from './player.js';
 import { loadEngine, loadGame } from './game.js';
 import { folderStorage } from './host.js';
@@ -31,9 +36,35 @@ const PAUSE_AFTER = 700;
 const callers = new Map(), module = loadEngine(), game = loadGame(process.env.DOOM_WAD || undefined);
 const send = message => { if (process.connected) process.send(message, () => {}); };
 
-function soundFor(id) {
+let bank;
+/** Songs go to boards that ask for music. While nobody is looking the game stands still, and so does its song. */
+function musicFor(id) {
+  const sent = new Set();
+  let playing = false, volume = 64, paused = false, held = false;
+  const still = () => paused || held, set = change => { const was = still(); change(); if (playing && still() !== was) send({ t: still() ? 'song-pause' : 'song-resume', id }); };
+  return {
+    hold(on) { if (on !== held) set(() => { held = on; }); },
+    song(what, lump, value) {
+      if (what === 'volume') { volume = value; if (playing) send({ t: 'song-volume', id, volume }); }
+      else if (what === 'pause' || what === 'resume') set(() => { paused = what === 'pause'; });
+      else if (what === 'stop') { if (playing) send({ t: 'song-stop', id }); playing = paused = false; }
+      else {
+        const song = (bank ??= doomBank(game.wad)).get(`lump-${lump}`);
+        if (playing && !song) send({ t: 'song-stop', id });
+        playing = !!song; paused = false;
+        if (!song) return;
+        if (!sent.has(lump)) { sent.add(lump); send({ t: 'score', id, song: lump, split: song.split, voices: song.voices, data: song.data }); }
+        send({ t: 'song', id, song: lump, volume });
+        if (held) send({ t: 'song-pause', id });
+      }
+    },
+  };
+}
+
+function soundFor(id, music) {
   const sent = new Set();
   return {
+    song: music && ((...args) => music.song(...args)),
     play({ id: clip, data, channel, volume, pan }) {
       if (!sent.has(clip)) {
         const d = data(), length = Math.min(d.length - 8, d.readUInt32LE?.(4) ?? (d[4] | d[5] << 8 | d[6] << 16)) - 32;
@@ -47,7 +78,7 @@ function soundFor(id) {
   };
 }
 
-async function open({ id, cols, rows, saves, colors, blocks, sound }) {
+async function open({ id, cols, rows, saves, colors, blocks, sound, music: wanted }) {
   if (callers.has(id)) return;
   const transport = new MemoryTransport({ cols, rows, cells: true }), keyboard = new Keyboard();
   const link = { busy: false, heard: 0, since: 0, probe: () => send({ t: 'probe', id }) };
@@ -59,14 +90,16 @@ async function open({ id, cols, rows, saves, colors, blocks, sound }) {
   };
   // Time stands still while nobody is looking.
   let lost = 0, seen = performance.now();
+  const music = sound && wanted ? musicFor(id) : null;
   const clock = () => {
-    const now = performance.now();
-    if (link.busy && now - link.since > PAUSE_AFTER) lost += now - seen;
+    const now = performance.now(), unseen = link.busy && now - link.since > PAUSE_AFTER;
+    if (unseen) lost += now - seen;
+    music?.hold(unseen);
     seen = now;
     return now - lost;
   };
   callers.set(id, { transport, keyboard, link });
-  const services = { keyboard, link, blocks, ...(colors && { colors }), ...(sound && { sound: soundFor(id) }) };
+  const services = { keyboard, link, blocks, ...(colors && { colors }), ...(sound && { sound: soundFor(id, music) }) };
   let end;
   try { end = await runApp(new TerminalSession(transport), createDoom({ module, ...game, storage: folderStorage(saves), clock }), services); }
   catch (error) { end = error instanceof Disconnected ? { reason: 'closed' } : { reason: 'error', error }; }
