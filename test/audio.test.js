@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Doom, KEY } from '../src/engine.js';
 import { loadEngine, loadGame } from '../src/game.js';
-import { doomBank, doomSound } from '../src/audio.js';
+import { doomBank, doomSongs, doomSound } from '../src/audio.js';
 
 const module = loadEngine(), game = loadGame(), bank = doomBank(game.wad);
 const names = new Map(), v = new DataView(game.wad.buffer, game.wad.byteOffset, game.wad.byteLength);
@@ -51,4 +51,14 @@ test('a host that only plays effects still works', () => {
   const d = new Doom({ module, ...game, args: ['-warp', 1, 1], sound: { play() {}, stop() {} } });
   step(d, 60);
   assert.equal(d.over, null);
+});
+
+test('one song on its own is the same as in the bank, and effects are not songs', () => {
+  const song = doomSongs(game.wad), lumps = new DataView(game.wad.buffer, game.wad.byteOffset).getInt32(4, true); let found = 0;
+  for (let i = 0; i < lumps; i++) {
+    const all = bank.get(`lump-${i}`), one = song(i);
+    if (!all?.split) assert.equal(one, undefined);
+    else { found++; assert.deepEqual([one.data, one.split, one.voices], [all.data, all.split, all.voices]); }
+  }
+  assert.ok(found > 20); assert.equal(song(-1), undefined);
 });

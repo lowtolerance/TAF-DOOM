@@ -26,7 +26,7 @@
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
 import { runApp } from '@lowtolerance/taf/runtime';
-import { doomBank } from './audio.js';
+import { doomSongs } from './audio.js';
 import { createDoom } from './player.js';
 import { loadEngine, loadGame } from './game.js';
 import { folderStorage } from './host.js';
@@ -36,7 +36,7 @@ const PAUSE_AFTER = 700;
 const callers = new Map(), module = loadEngine(), game = loadGame(process.env.DOOM_WAD || undefined);
 const send = message => { if (process.connected) process.send(message, () => {}); };
 
-let bank;
+let songs;
 /** Songs go to boards that ask for music. While nobody is looking the game stands still, and so does its song. */
 function musicFor(id) {
   const sent = new Set();
@@ -49,7 +49,7 @@ function musicFor(id) {
       else if (what === 'pause' || what === 'resume') set(() => { paused = what === 'pause'; });
       else if (what === 'stop') { if (playing) send({ t: 'song-stop', id }); playing = paused = false; }
       else {
-        const song = (bank ??= doomBank(game.wad)).get(`lump-${lump}`);
+        const song = (songs ??= doomSongs(game.wad))(lump);
         if (playing && !song) send({ t: 'song-stop', id });
         playing = !!song; paused = false;
         if (!song) return;
