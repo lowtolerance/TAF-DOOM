@@ -11,7 +11,7 @@ You need Node.js 22.5 or newer, and git.
 ```sh
 npm install
 npm run get-game      # fetches Freedoom, a free game for the Doom engine
-npm start             # in this terminal
+npm start             # in this terminal, with sound
 npm run web           # in the browser, at http://127.0.0.1:3666, with sound
 npm run telnet        # for callers, at telnet 127.0.0.1 2323
 ```
@@ -24,6 +24,7 @@ To play the original, put your own `doom.wad` or `doom2.wad` in `games/`, or nam
 | `--ansi` | For classic BBS terminals: 16 colors and CP437 blocks. Telnet callers with one get this by themselves |
 | `--warp "1 3"`, `--skill 4` | Start on a level |
 | `--saves <dir>` | Where saved games go |
+| `--no-sound` | Play in silence |
 | `--host <address>` | Listen beyond this computer, with `--telnet` or `--web`. Telnet is not encrypted |
 
 ## Keys
@@ -79,7 +80,7 @@ With `ui.push`, grant what you have: `keyboard` (key releases), `link` (frame pa
 ## Layout
 
 - `engine/doom` is the C engine. `taf.c` is the platform layer. `npm run build` compiles it to `engine/doom.wasm`.
-- `src` has `engine` (loads the WebAssembly), `pixels`, `text`, `keyboard`, `player` (the app), and `host`, `cli`, `web` and `door` for running it.
+- `src` has `engine` (loads the WebAssembly), `audio`, `pixels`, `text`, `keyboard`, `player` (the app), and `host`, `cli`, `web` and `door` for running it.
 - `web` is the page.
 
 ## What was tested
@@ -88,8 +89,10 @@ All 36 Freedoom Phase 1 levels load and run ten seconds of busy play. Saving, lo
 
 Not tested: the original Doom files, Freedoom Phase 2, Windows Terminal, SyncTERM and SSH.
 
-Known limits: no music, no multiplayer, and sound only in the browser.
+**Sound and music** go through TAF's audio engine, kept in `vendor/` until it is published. Music plays on an emulated FM card with the instruments in your game file. In a terminal it needs PipeWire, PulseAudio, ALSA, SoX or FFplay. Windows needs nothing extra, but sound there has not been tried yet.
+
+Known limits: no multiplayer. Telnet callers play in silence. A bulletin board's web callers hear effects, and music if the board asks for it.
 
 ## License
 
-GPL-2.0-or-later, because the engine is. That covers this whole project, including `src/pixels.js`. The engine is id Software's Doom by way of Chocolate Doom and [doomgeneric](https://github.com/ozkl/doomgeneric) (commit e257a09). Changes made here: raised limits, time and files handed to the host, menus and messages handed over as text. Freedoom is a separate download under a BSD license.
+GPL-2.0-or-later, because the engine is. That covers this whole project, including `src/pixels.js`. The engine is id Software's Doom by way of Chocolate Doom and [doomgeneric](https://github.com/ozkl/doomgeneric) (commit e257a09). Changes made here: raised limits, time and files handed to the host, menus and messages handed over as text, music handed to the host. Freedoom is a separate download under a BSD license.

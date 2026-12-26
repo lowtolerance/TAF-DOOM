@@ -10,7 +10,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 test('the door serves callers of different kinds from one process', async () => {
   const saves = mkdtempSync(join(tmpdir(), 'doom-')), child = fork(fileURLToPath(new URL('../src/door.js', import.meta.url)), { serialization: 'advanced' });
-  const got = { a: { frames: 0, clips: 0, plays: 0 }, b: { frames: 0, clips: 0, plays: 0 } };
+  const got = { a: { frames: 0, clips: 0, plays: 0, songs: [], scores: [] }, b: { frames: 0, clips: 0, plays: 0, songs: [], scores: [] } };
   let taking = true;
   try {
     await new Promise((ok, no) => {
@@ -22,11 +22,13 @@ test('the door serves callers of different kinds from one process', async () => 
         if (m.t === 'probe') child.send({ t: 'heard', id: m.id });
         if (m.t === 'clip') g.clips++;
         if (m.t === 'play') g.plays++;
+        if (m.t === 'score') g.scores.push(m);
+        if (/^song/.test(m.t)) g.songs.push(m);
         if (m.t === 'end') g.end = m;
       });
     });
-    child.send({ t: 'open', id: 'a', cols: 80, rows: 24, saves: join(saves, '1'), sound: true });
-    child.send({ t: 'open', id: 'b', cols: 80, rows: 24, saves: join(saves, '2'), colors: 16 });
+    child.send({ t: 'open', id: 'a', cols: 80, rows: 24, saves: join(saves, '1'), sound: true, music: true });
+    child.send({ t: 'open', id: 'b', cols: 80, rows: 24, saves: join(saves, '2'), colors: 16, sound: true });
     const key = (id, name) => child.send({ t: 'key', id, key: name.length === 1 ? { name: 'char', ch: name } : { name } });
     await sleep(500);
     for (let i = 0; i < 4; i++) { key('a', 'enter'); key('b', 'enter'); await sleep(300); }
@@ -36,13 +38,21 @@ test('the door serves callers of different kinds from one process', async () => 
     const before = got.a.frames; await sleep(1000);
     assert.ok(got.a.frames - before > 25, `${got.a.frames - before} frames`);
     child.send({ t: 'press', id: 'a', name: 'ctrl', down: true }); await sleep(200); child.send({ t: 'press', id: 'a', name: 'ctrl', down: false }); await sleep(300);
-    assert.ok(got.a.plays > 0 && got.a.clips > 0); assert.equal(got.b.plays, 0);
+    assert.ok(got.a.plays > 0 && got.a.clips > 0); 
     assert.ok([...got.b.last.fg, ...got.b.last.bg].every(c => c < 16));
+
+    // The title song, then the level's. A song's file comes once, before it is first played.
+    const played = got.a.songs.filter(m => m.t === 'song');
+    assert.ok(played.length >= 2 && played.every(m => got.a.scores.filter(s => s.song === m.song).length === 1));
+    for (const { data, split } of got.a.scores) { assert.match(Buffer.from(data.subarray(0, 4)).toString('latin1'), /^(MThd|MUS\x1a)$/); assert.equal(Buffer.from(data.subarray(split, split + 8)).toString('latin1'), '#OPL_II#'); }
+    assert.equal(got.b.songs.length + got.b.scores.length, 0, 'a board that does not ask gets no music');
+    got.a.songs.length = 0;
 
     // Nobody takes caller a's frames for two seconds: the level clock must not move much.
     const time = () => Number(text(got.a).match(/(\d+):(\d\d)\s*$/)[2]), at = time();
     taking = false; await sleep(3000); taking = true; child.send({ t: 'shown', id: 'a' }); await sleep(250);
     assert.ok(time() - at <= 2, `${at} to ${time()}`);
+    assert.deepEqual(got.a.songs.map(m => m.t), ['song-pause', 'song-resume'], 'the song stood still too');
 
     for (const k of ['f2', 'enter', 'h', 'i', 'enter']) { key('a', k); await sleep(200); }
     assert.ok(readdirSync(join(saves, '1')).some(f => /^doomsav/.test(f)), readdirSync(join(saves, '1')).join());

@@ -5,6 +5,8 @@ import { runApp } from '@lowtolerance/taf/runtime';
 import { EventEmitter } from 'node:events';
 import { createDoom } from './app/player.js';
 import { Keyboard } from './app/keyboard.js';
+import { doomBank, doomSound } from './app/audio.js';
+import { createPageAudio } from '@lowtolerance/taf-audio/web/page';
 
 const $ = id => document.getElementById(id), canvas = $('screen'), ctx = canvas.getContext('2d', { alpha: false });
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -66,29 +68,6 @@ class Page extends EventEmitter {
   close() { if (!this.closed) { this.closed = true; this.emit('close'); } }
 }
 
-// ---- sound: Doom's 8-bit samples ----
-let audio;
-const clips = new Map(), voices = new Map();
-const sound = {
-  play({ id, data, channel, volume, pan }) {
-    if (!audio) return;
-    this.stop(channel);
-    let clip = clips.get(id);
-    if (!clip) {
-      const d = data(), rate = d[2] | d[3] << 8, n = Math.min(d.length - 8, d[4] | d[5] << 8 | d[6] << 16) - 32;
-      if (n < 1) return;
-      clip = audio.createBuffer(1, n, Math.max(8000, rate)); const out = clip.getChannelData(0);
-      for (let i = 0; i < n; i++) out[i] = (d[24 + i] - 128) / 128;
-      clips.set(id, clip);
-    }
-    const source = audio.createBufferSource(), gain = audio.createGain(), side = audio.createStereoPanner();
-    source.buffer = clip; source.connect(gain).connect(side).connect(audio.destination);
-    const voice = { source, gain, side }; voices.set(channel, voice); this.adjust({ channel, volume, pan }); source.start();
-  },
-  adjust({ channel, volume, pan }) { const v = voices.get(channel); if (v) { v.gain.gain.value = volume / 127 * .6; v.side.pan.value = Math.max(-1, Math.min(1, (pan - 128) / 127)); } },
-  stop(channel) { const v = voices.get(channel); if (v) { try { v.source.stop(); } catch {} voices.delete(channel); } },
-};
-
 // ---- saved games, in this browser ----
 const saved = new Map(), PREFIX = 'taf-doom:';
 const storage = {
@@ -117,8 +96,8 @@ const letGo = () => { for (const name of pressed) keyboard.event(name, false); p
 let page = null, state = null;
 // Ctrl to fire and W to walk is also "close this tab", and a page may only ask first.
 addEventListener('beforeunload', e => { if (page) e.preventDefault(); });
-addEventListener('keydown', e => key(e, true)); addEventListener('keyup', e => key(e, false)); addEventListener('blur', letGo);
-document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+addEventListener('keydown', e => { if (page && !audio.running) audio.start(); key(e, true); }); addEventListener('keyup', e => key(e, false)); addEventListener('blur', letGo);
+document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); audio?.service.mute(document.hidden); });
 canvas.addEventListener('mousedown', e => {
   if (touch || !page) return;
   canvas.focus();
@@ -177,12 +156,14 @@ async function fetchBytes(url, total, progress) {
   const all = new Uint8Array(n); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
   return all;
 }
+let audio;
 async function load() {
   const info = await (await fetch('./game.json')).json(), files = info.parts ?? ['game.bin'], packed = [];
   for (let i = 0; i < files.length; i++) packed.push(await fetchBytes('./' + files[i], info.size / files.length, p => { $('bar').firstElementChild.style.width = `${(i + p) / files.length * 100}%`; }));
   let wad = new Uint8Array(await new Blob(packed).arrayBuffer());
   if (wad[0] === 31 && wad[1] === 139) wad = new Uint8Array(await new Response(new Blob([wad]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
   const module = await WebAssembly.compile(await (await fetch('./doom.wasm')).arrayBuffer());
+  audio = createPageAudio({ bank: doomBank(wad) });
   return { module, wad, name: info.name, game: info.game };
 }
 let game;
@@ -190,12 +171,13 @@ load().then(g => { game = g; $('go').disabled = false; $('go').textContent = 'Pl
   e => { $('say').textContent = e.message; $('go').textContent = 'Not loaded'; });
 $('go').addEventListener('click', async () => {
   $('start').hidden = true; document.body.classList.add('playing'); canvas.focus();
-  try { audio ??= new AudioContext(); audio.resume(); } catch {}
+  audio.start(); // sound may only begin with a click
   page = new Page();
   const session = new TerminalSession(page), app = createDoom({ ...game, storage });
-  const services = { keyboard, sound, blocks: 'sextant', stats: s => { state = s.state; window.doomStats = s; } };
+  const services = { keyboard, sound: doomSound(audio.service), blocks: 'sextant', stats: s => { state = s.state; window.doomStats = s; } };
   let end;
   try { end = await runApp(session, app, services); } catch (error) { end = { error }; }
+  audio.service.stopAll();
   page.close(); page = null; state = null; document.body.classList.remove('playing');
   if (document.pointerLockElement) document.exitPointerLock();
   $('say').textContent = end?.error ? `Doom stopped: ${end.error.message}` : 'Thanks for playing.';

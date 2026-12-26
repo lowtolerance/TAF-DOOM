@@ -12,6 +12,7 @@ export const KEY = {
 export const LEVEL = 0, INTERMISSION = 1, FINALE = 2, TITLE = 3;
 export const TEXT = { text: 0, label: 1, cursor: 2, thermo: 3, field: 4, hud: 5, story: 6 };
 
+const SONG = ['stop', 'play', 'pause', 'resume', 'volume'];
 const LINE = 640, latin = new TextDecoder('latin1'), utf8 = new TextEncoder();
 const BADF = 8, NOENT = 44, NOSYS = 52, OK = 0;
 
@@ -106,7 +107,8 @@ export class Doom {
 
   /**
    * module: a compiled WebAssembly.Module. wad: the game file, as bytes. name: its file name, which
-   * tells Doom which game it is. sound: ({ id, data, channel, volume, pan }) and stop(channel).
+   * tells Doom which game it is. sound: play({ id, data, channel, volume, pan }), adjust, stop(channel)
+   * and song(what, lump, value), where what is 'stop', 'play', 'pause', 'resume' or 'volume'.
    */
   constructor({ module, wad, name = 'freedoom1.wad', storage = memoryStorage(), args = [], sound = null }) {
     const memory = () => this.#x.memory, bytes = (p, n) => new Uint8Array(memory().buffer, p, n);
@@ -117,6 +119,7 @@ export class Doom {
       sound: (id, p, n, channel, volume, pan) => id < 0 ? sound?.adjust?.({ channel, volume, pan }) :
         sound?.play({ id, data: () => bytes(p, n).slice(), channel, volume, pan }),
       stop: channel => sound?.stop(channel),
+      song: (what, lump, value) => sound?.song?.(SONG[what], lump, value),
       frame: (pixels, palette, lines, n) => { this.frames.push({ pixels: bytes(pixels, W * H).slice(), palette: this.#palette(bytes(palette, 1024)), lines: this.#lines(lines, n) }); },
     }, wasi_snapshot_preview1: {} };
     for (const { module: from, name: fn } of WebAssembly.Module.imports(module)) if (from.startsWith('wasi'))

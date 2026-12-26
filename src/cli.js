@@ -4,10 +4,12 @@ import { createServer } from 'node:net';
 import { Disconnected } from '@lowtolerance/taf/session';
 import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
 import { telnetTransport } from '@lowtolerance/taf/transport/telnet';
-import { app, loadEngine, loadGame } from './game.js';
+import { createLocalAudio } from '@lowtolerance/taf-audio';
+import { doomBank, doomSound } from './audio.js';
+import { loadEngine, loadGame } from './game.js';
 import { memoryStorage } from './engine.js';
 import { createDoom } from './player.js';
-import { play } from './host.js';
+import { folderStorage, play } from './host.js';
 import { BLOCKS } from './pixels.js';
 
 const usage = `Usage: taf-doom [game.wad] [options]
@@ -16,13 +18,14 @@ const usage = `Usage: taf-doom [game.wad] [options]
   --skill <1-5>     how hard, with --warp
   --blocks <kind>   half, quadrant (default) or sextant (sharpest, if your font has it)
   --ansi            classic BBS terminal: 16 colors and CP437 blocks
+  --no-sound        play without sound
   --saves <dir>     where saved games go (default: saves)
   --telnet [port]   let callers play over Telnet (default port 2323, this computer only)
   --host <address>  the address to listen on, for --telnet and --web
   --web [port]      play in the browser (default port 3666)`;
 let parsed;
 try {
-  parsed = parseArgs({ allowPositionals: true, options: { warp: { type: 'string' }, skill: { type: 'string' }, blocks: { type: 'string', default: 'quadrant' }, ansi: { type: 'boolean' },
+  parsed = parseArgs({ allowPositionals: true, options: { warp: { type: 'string' }, skill: { type: 'string' }, blocks: { type: 'string', default: 'quadrant' }, ansi: { type: 'boolean' }, 'no-sound': { type: 'boolean' },
     saves: { type: 'string', default: 'saves' }, telnet: { type: 'boolean' }, web: { type: 'boolean' }, host: { type: 'string', default: '127.0.0.1' }, help: { type: 'boolean', short: 'h' } } });
 } catch (error) { console.error(`${error.message}\n\n${usage}`); process.exit(2); }
 const { values: flags, positionals } = parsed;
@@ -42,9 +45,12 @@ try {
       finally { transport.close(); }
     })).listen(port, flags.host, () => console.log(`Doom is answering at telnet ${flags.host} ${port}`));
   } else {
-    const doom = app({ path, saves: flags.saves, args }), terminal = stdioTransport();
+    const game = loadGame(path), terminal = stdioTransport();
+    // This player sits at the machine, so its speakers are the right ones. Telnet callers never get this.
+    const audio = flags['no-sound'] ? null : createLocalAudio({ bank: doomBank(game.wad) });
+    const doom = createDoom({ module: loadEngine(), ...game, args, storage: () => folderStorage(flags.saves) });
     let end;
-    try { end = await play(terminal, doom, services); } catch (error) { if (!(error instanceof Disconnected)) throw error; } finally { terminal.close(); }
+    try { end = await play(terminal, doom, { ...services, ...(audio && { sound: doomSound(audio.service) }) }); } catch (error) { if (!(error instanceof Disconnected)) throw error; } finally { terminal.close(); await audio?.close(); }
     if (end?.error) throw end.error;
   }
 } catch (error) { console.error(error.message); process.exitCode = 1; }
