@@ -15,6 +15,7 @@
 #include "d_main.h"
 #include "d_player.h"
 #include "i_sound.h"
+#include "sounds.h"
 #include "i_video.h"
 #include "m_controls.h"
 #include "m_menu.h"
@@ -35,6 +36,7 @@ IMPORT(read)  int  host_read(unsigned offset, void *to, int length);
 IMPORT(size)  int  host_size(void);
 IMPORT(sound) void host_sound(int id, const void *data, int length, int channel, int volume, int pan);
 IMPORT(stop)  void host_stop(int channel);
+IMPORT(song)  void host_song(int what, int lump, int value);
 
 
 extern struct color colors[256]; // b, g, r, unused
@@ -140,13 +142,23 @@ static boolean sfx_playing(int channel) { return channel >= 0 && channel < 64 &&
 static void sfx_cache(sfxinfo_t *s, int n) { }
 sound_module_t DG_sound_module = { devices, 1, snd_init, nothing, sfx_lump, nothing, sfx_params, sfx_start, sfx_stop, sfx_playing, sfx_cache };
 
-static boolean mus_init(void) { return false; }
-static void mus_volume(int v) { }
-static void *mus_register(void *d, int n) { return NULL; }
-static void mus_play(void *h, boolean loop) { }
+// The host plays the songs. It only has to be told which one, by its place in the game file.
+enum { SONG_STOP, SONG_PLAY, SONG_PAUSE, SONG_RESUME, SONG_VOLUME };
+static int song; // lump number, 0 for none
+static boolean mus_init(void) { return true; }
+static void mus_volume(int v) { host_song(SONG_VOLUME, 0, v); }
+static void *mus_register(void *d, int n)
+{
+    for (int i = 1; i < NUMMUSIC; i++) if (S_music[i].data == d) return (void *) S_music[i].lumpnum;
+    return NULL;
+}
+static void mus_play(void *h, boolean loop) { song = (int) h; if (song) host_song(SONG_PLAY, song, loop); }
+static void mus_stop(void) { song = 0; host_song(SONG_STOP, 0, 0); }
+static void mus_pause(void) { host_song(SONG_PAUSE, 0, 0); }
+static void mus_resume(void) { host_song(SONG_RESUME, 0, 0); }
 static void mus_free(void *h) { }
-static boolean mus_playing(void) { return false; }
-music_module_t DG_music_module = { devices, 1, mus_init, nothing, mus_volume, nothing, nothing, mus_register, mus_free, mus_play, nothing, mus_playing, nothing };
+static boolean mus_playing(void) { return song != 0; }
+music_module_t DG_music_module = { devices, 1, mus_init, nothing, mus_volume, mus_pause, mus_resume, mus_register, mus_free, mus_play, mus_stop, mus_playing, nothing };
 
 int use_libsamplerate = 0; // settings the engine expects to find
 float libsamplerate_scale = 0.65f;

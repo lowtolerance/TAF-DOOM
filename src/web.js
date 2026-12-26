@@ -7,6 +7,7 @@ import { loadGame } from './game.js';
 
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 const taf = fileURLToPath(new URL('.', import.meta.resolve('@lowtolerance/taf')));
+const audio = fileURLToPath(new URL('.', import.meta.resolve('@lowtolerance/taf-audio')));
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', wasm: 'application/wasm' };
 
 export async function serve({ port, host, path }) {
@@ -18,7 +19,7 @@ export async function serve({ port, host, path }) {
       if (url === '/game.bin') return send('application/octet-stream', packed);
       if (url === '/game.json') return send('application/json', JSON.stringify({ name, game, size: packed.length }));
       const file = url === '/' ? here('../web/index.html') : url === '/doom.wasm' ? here('../engine/doom.wasm') :
-        /^\/app\/[\w-]+\.js$/.test(url) ? here('.' + url.slice(4)) : /^\/taf\/[\w/-]+\.js$/.test(url) ? taf + url.slice(5) : /^\/[\w-]+\.js$/.test(url) ? here('../web' + url) : null;
+        /^\/app\/[\w-]+\.js$/.test(url) ? here('.' + url.slice(4)) : /^\/taf\/[\w/-]+\.js$/.test(url) ? taf + url.slice(5) : /^\/audio\/[\w/-]+\.js$/.test(url) ? audio + url.slice(7) : /^\/[\w-]+\.js$/.test(url) ? here('../web' + url) : null;
       if (!file) throw 0;
       send(TYPES[file.split('.').at(-1)], await readFile(file));
     } catch { response.writeHead(404); response.end('Not found'); }
