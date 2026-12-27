@@ -6,6 +6,8 @@
 enum { TAF_TEXT, TAF_LABEL, TAF_CURSOR, TAF_THERMO, TAF_FIELD, TAF_HUD, TAF_STORY };
 
 extern int taf_clock;
+// Fixed seat indices for the lifetime of a hosted match. Zero in solo mode.
+extern int taf_seats;
 
 // Offer the host some text. Returns 1 if the host will draw it, so Doom should not.
 int taf_text(int kind, int x, int y, int a, int b, const char *s);

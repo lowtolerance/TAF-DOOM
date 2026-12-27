@@ -71,6 +71,7 @@
 
 
 #include "g_game.h"
+#include "taf.h"
 
 
 #define SAVEGAMESIZE	0x2c000
@@ -848,6 +849,43 @@ boolean G_Responder (event_t* ev)
  
  
 //
+// Matches receive one held-button mask per seat per tic. These are actions,
+// never raw key events or special commands (save, pause, menus, cheats).
+void G_DuelTick(const unsigned int inputs[MAXPLAYERS])
+{
+    enum {
+        FORWARD = 1, BACKWARD = 2, TURN_LEFT = 4, TURN_RIGHT = 8,
+        STRAFE_LEFT = 16, STRAFE_RIGHT = 32, FIRE = 64, USE = 128,
+        WEAPON_SHIFT = 8
+    };
+    static ticcmd_t commands[MAXPLAYERS];
+    static int held[MAXPLAYERS];
+
+    for (int i = 0; i < taf_seats; i++)
+    {
+        if (!playeringame[i]) continue;
+        const unsigned int mask = inputs[i];
+        const int turn = !!(mask & TURN_LEFT) - !!(mask & TURN_RIGHT);
+        const int weapon = (mask >> WEAPON_SHIFT) & 7;
+        ticcmd_t *cmd = &commands[i];
+        memset(cmd, 0, sizeof(*cmd));
+        cmd->consistancy = consistancy[i][gametic % BACKUPTICS];
+        cmd->forwardmove = forwardmove[1] * (!!(mask & FORWARD) - !!(mask & BACKWARD));
+        cmd->sidemove = sidemove[1] * (!!(mask & STRAFE_RIGHT) - !!(mask & STRAFE_LEFT));
+        // Use the same turn acceleration and running speeds as G_BuildTiccmd.
+        if (!turn) held[i] = 0;
+        else if (held[i] < SLOWTURNTICS) ++held[i];
+        cmd->angleturn = turn * angleturn[held[i] < SLOWTURNTICS ? 2 : 1];
+        if (mask & FIRE) cmd->buttons |= BT_ATTACK;
+        if (mask & USE) cmd->buttons |= BT_USE;
+        if (weapon) cmd->buttons |= BT_CHANGE | ((weapon - 1) << BT_WEAPONSHIFT);
+    }
+    netcmds = commands;
+    G_Ticker();
+    gametic++;
+}
+
+//
 // G_Ticker
 // Make ticcmd_ts for the players.
 //
@@ -1240,6 +1278,25 @@ void G_DeathMatchSpawnPlayer (int playernum)
 	} 
     } 
  
+    if (taf_seats == 4)
+    {
+        // Random sampling can miss a free spot. A four-seat map may not
+        // have the co-op starts used by the vanilla fallback below.
+        for (i = 0; i < selections; i++)
+        {
+            if (!G_CheckSpot(playernum, &deathmatchstarts[i])) continue;
+            deathmatchstarts[i].type = playernum + 1;
+            P_SpawnPlayer(&deathmatchstarts[i]);
+            return;
+        }
+        if (!players[playernum].mo)
+            I_Error("Four distinct deathmatch spots required");
+        // All starts are temporarily occupied. Stay dead so use can retry.
+        players[playernum].playerstate = PST_DEAD;
+        players[playernum].mo->player = &players[playernum];
+        return;
+    }
+
     // no good spot, so the player will probably get stuck 
     P_SpawnPlayer (&playerstarts[playernum]); 
 } 
@@ -1327,6 +1384,7 @@ extern char*	pagename;
  
 void G_ExitLevel (void) 
 { 
+    if (taf_seats) return;
     secretexit = false; 
     gameaction = ga_completed; 
 } 
@@ -1334,6 +1392,7 @@ void G_ExitLevel (void)
 // Here's for the german edition.
 void G_SecretExitLevel (void) 
 { 
+    if (taf_seats) return;
     // IF NO WOLF3D LEVELS, NO SECRET EXIT!
     if ( (gamemode == commercial)
       && (W_CheckNumForName("map31")<0))

@@ -13,7 +13,7 @@ export function loadGame(path) {
   if (!path) {
     const home = fileURLToPath(new URL('../games', import.meta.url)), found = existsSync(home) ? readdirSync(home).filter(f => /\.wad$/i.test(f)) : [];
     const pick = ['freedoom1.wad', 'freedoom2.wad', 'doom.wad', 'doom2.wad', 'doom1.wad'].map(n => found.find(f => f.toLowerCase() === n)).find(Boolean) ?? found[0];
-    if (!pick) throw new Error('No game file yet. Run: npm run get-game');
+    if (!pick) throw Object.assign(new Error('No game file yet. Run: npm run get-game'), { code: 'NO_GAME' });
     path = join(home, pick);
   }
   const wad = readFileSync(path), kind = wad.subarray(0, 4).toString('latin1');

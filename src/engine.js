@@ -101,6 +101,7 @@ export function memoryStorage(map = new Map()) {
 }
 
 export class Doom {
+  #active = new Set();
   #x; #module; #queue = []; #held = new Map(); #log = '';
   over = null; // why the game ended: 'quit', or an Error
   frames = [];
@@ -161,7 +162,10 @@ export class Doom {
   tick() {
     this.frames = [];
     this.#run(() => {
-      for (const [pressed, key] of this.#queue.splice(0)) this.#x.taf_key(pressed, key);
+      for (const [pressed, key] of this.#queue.splice(0)) {
+        this.#x.taf_key(pressed, key);
+        if (pressed) this.#active.add(key); else this.#active.delete(key);
+      }
       this.#x.taf_tick();
     });
     for (const [key, left] of this.#held) if (left <= 1) { this.#held.delete(key); this.#queue.push([0, key]); } else this.#held.set(key, left - 1);
@@ -172,13 +176,53 @@ export class Doom {
   /** Press a key and let go after some tics, for terminals that never report a release. */
   hold(key, tics = 2) { if (!this.#held.has(key)) this.#queue.push([1, key]); this.#held.set(key, tics); }
   letGo() { for (const key of this.#held.keys()) this.#queue.push([0, key]); this.#held.clear(); }
+  // Drop unapplied commands on interruption. Only release inputs the
+  // engine has already seen, including a release pending on the next tic.
+  cancelKeys() {
+    this.#queue = Array.from(this.#active, key => [0, key]);
+    this.#held.clear();
+  }
   holding(key) { return this.#held.has(key); }
   mouse(buttons, dx, dy = 0) { this.#run(() => this.#x.taf_mouse(buttons, dx, dy)); }
   /** text: hand menus and messages over as text. blocks: 10 keeps the status bar, 11 is full view. */
   display(text, blocks) { this.#run(() => this.#x.taf_display(text ? 1 : 0, blocks)); }
 
-  get state() {
-    const s = new Int32Array(this.#x.memory.buffer, this.#x.taf_state(), 48);
+  get state() { return this.#readState(this.#x.taf_state()); }
+
+  // Host-only deathmatch entry points. Each seat keeps its original index
+  // even after departures. Rendering a view never advances the game clock.
+  #checkSeat(seat) {
+    if (this.over) throw this.over;
+    const seats = this.#x.taf_duel_seats?.() ?? 2;
+    if (!seats) throw new Error('Deathmatch was not initialized');
+    if (!Number.isInteger(seat) || seat < 0 || seat >= seats) throw new RangeError('Invalid deathmatch seat');
+    return seats;
+  }
+  duelTick(first, second, third = 0, fourth = 0) {
+    let active;
+    this.#run(() => { active = !!this.#x.taf_duel_tick(first, second, third, fourth); });
+    if (this.over) throw this.over;
+    return active;
+  }
+  duelLeave(seat) {
+    this.#checkSeat(seat);
+    return !!this.#x.taf_duel_leave(seat);
+  }
+  duelView(seat) {
+    this.#checkSeat(seat);
+    this.frames = [];
+    this.#run(() => this.#x.taf_duel_render(seat));
+    if (this.over) throw this.over;
+    return this.frames.at(-1);
+  }
+  duelState(seat) {
+    const seats = this.#checkSeat(seat);
+    const pointer = this.#x.taf_duel_state(seat);
+    if (!pointer) throw new Error('Deathmatch was not initialized');
+    return this.#readState(pointer, seats);
+  }
+  #readState(pointer, seats = 0) {
+    const s = new Int32Array(this.#x.memory.buffer, pointer, seats === 4 ? 53 : 48);
     let i = 0;
     const n = () => s[i++], list = count => Array.from({ length: count }, n);
     const o = {
@@ -190,6 +234,8 @@ export class Doom {
     o.supply = [0, 1, 2, 3].map(k => [ammo[2 * k], ammo[2 * k + 1]]);
     [o.percentKills, o.percentItems, o.percentSecrets, o.time, o.par] = list(5);
     o.typing = !!n(); o.commercial = !!n(); o.tally = n() === 0; o.x = n(); o.y = n(); o.angle = n();
+    if (seats) { o.frags = s[44]; o.rivalFrags = s[45]; o.tic = s[46]; }
+    if (seats === 4) { o.scores = Array.from(s.subarray(48, 52)); o.active = !!s[52]; }
     return o;
   }
   get log() { return this.#log; }

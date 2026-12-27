@@ -2,62 +2,101 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Doom in text mode</title>
-<meta name="claude:search" content="Doom running in text mode, drawn with nothing but colored text characters. A playable first-person shooter for keyboard, mouse or touch, with sound, using the free Freedoom game data. Dark red retro terminal look. Built on TAF, a text mode application framework.">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>TAF-DOOM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script type="importmap">{ "imports": {
   "@lowtolerance/taf/term/screen": "./taf/term/screen.js", "@lowtolerance/taf/term/decoder": "./taf/term/decoder.js",
+  "@lowtolerance/taf/term/kitty-keys": "./taf/term/kitty-keys.js",
   "@lowtolerance/taf/session": "./taf/session/index.js", "@lowtolerance/taf/runtime": "./taf/runtime/index.js",
   "@lowtolerance/taf/audio": "./taf/services/audio.js", "@lowtolerance/taf-audio/bank": "./audio/bank.js", "@lowtolerance/taf-audio/web/page": "./audio/web/page.js",
   "@lowtolerance/taf/term/cp437": "./taf/term/cp437.js", "@lowtolerance/taf/term/width": "./taf/term/width.js",
   "node:string_decoder": "./shims.js", "node:events": "./shims.js", "node:fs": "./shims.js", "node:fs/promises": "./shims.js", "node:path": "./shims.js", "node:crypto": "./shims.js"
 } }</script>
-<style>
-:root { color-scheme: dark; --bg: #0d0404; --ink: #f0e2d2; --red: #c8281c; --deep: #3a0c08; --gold: #ffc440; }
-* { box-sizing: border-box; min-width: 0; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.5 "DejaVu Sans Mono", Menlo, Consolas, monospace; overflow: hidden; overscroll-behavior: none; }
-body { display: flex; flex-direction: column; height: 100dvh; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
-#stage { flex: 1; position: relative; min-height: 0; }
-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
-button { font: inherit; color: var(--ink); background: var(--deep); border: 1px solid var(--red); min-height: 44px; padding: 0 14px; border-radius: 4px; touch-action: none; cursor: pointer; }
-button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-#start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: radial-gradient(circle at 50% 35%, #5a120c, var(--bg) 70%); }
-#start[hidden] { display: none; }
-#start h1 { margin: 0; font-size: clamp(30px, 8vw, 52px); line-height: 1.05; color: #ff5a44; }
-#start p { margin: 0; max-width: 46ch; font-size: 15px; }
-#go { background: var(--red); font-weight: bold; font-size: 18px; min-height: 52px; padding: 0 28px; }
-#go:disabled { background: var(--deep); cursor: default; }
-#bar { width: min(320px, 70vw); height: 8px; background: #2a0a07; } #bar i { display: block; height: 100%; width: 0; background: var(--gold); }
-#start small { font-size: 13px; color: #c4a898; max-width: 52ch; } #start a { color: var(--gold); }
-#pads { display: none; }
-.touch.playing #pads { display: grid; grid-template-columns: 150px 150px; justify-content: space-between; gap: 12px; align-items: end; padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); background: #160605; }
-#stick { width: 140px; height: 140px; border-radius: 50%; background: #2a0a07; border: 1px solid var(--red); position: relative; touch-action: none; }
-#stick i { position: absolute; width: 56px; height: 56px; left: 41px; top: 41px; border-radius: 50%; background: var(--red); }
-#mid { grid-column: 1 / -1; order: -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } #mid button { padding: 0 4px; font-size: 14px; }
-#act { display: grid; gap: 8px; } #fire { height: 88px; background: var(--red); font-weight: bold; border-radius: 12px; font-size: 18px; }
-@media (orientation: landscape) and (max-height: 560px) {
-  .touch.playing #pads { position: absolute; left: 0; right: 0; bottom: 0; background: none; padding-inline: max(14px, env(safe-area-inset-left)); pointer-events: none; opacity: .72; }
-  .touch.playing #pads { grid-template-columns: 150px minmax(0, 1fr) 150px; }
-  .touch #mid { grid-column: auto; order: 0; }
-  .touch #pads > * { pointer-events: auto; } .touch #mid { display: flex; justify-content: center; } .touch #mid button { flex: 0 1 74px; }
-}
-</style>
+<link rel="stylesheet" href="./style.css">
 </head>
 <body>
+<section id="start" aria-label="Game launcher">
+  <article>
+    <div id="cover">
+      <p id="badge"><b>TAF</b> 1.6</p>
+      <h1 aria-label="TAF-DOOM">
+        <svg viewBox="0 0 418 88" aria-hidden="true" fill="currentColor" fill-rule="evenodd">
+          <g transform="translate(10 1) skewX(-6)">
+            <path d="M0 0H73L91 18V68L73 86H0ZM26 20V66H59L65 60V26L59 20Z"/>
+            <path id="letter" d="M116 0H174L190 16V70L174 86H116L100 70V16ZM131 20L126 25V61L131 66H159L164 61V25L159 20Z"/>
+            <use href="#letter" x="99"/>
+            <path d="M298 0H329L351 34L373 0H405V86H379V38L355 72H347L324 38V86H298Z"/>
+          </g>
+        </svg>
+      </h1>
+    </div>
+    <div id="setup">
+      <h2>Game file</h2>
+      <div id="game">
+        <div aria-live="polite"><strong id="name">Loading…</strong><span id="source"></span></div>
+        <button id="choose" disabled title="Choose a local IWAD up to 64 MiB" aria-describedby="privacy">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <path d="M2 19V5H9L11 7H20V11M2 19L5 11H22L19 19Z"/>
+          </svg>Browse
+        </button>
+        <input id="file" type="file" accept=".wad" hidden>
+      </div>
+      <progress id="bar" value="0" max="1" aria-label="Loading game data"></progress>
+      <small id="privacy">Local files stay in this browser.</small>
+      <button id="restore" hidden>Use host game</button>
+      <p id="say" role="status"></p>
+      <h2>Display</h2>
+      <label class="row">Scaling
+        <select id="scale">
+          <option value="corrected" data-short="4:3">Classic 4:3</option>
+          <option value="native" data-short="8:5">Native 8:5</option>
+          <option value="integer" data-short="Int">Integer 8:5</option>
+        </select>
+      </label>
+      <div id="options">
+        <label><input type="checkbox" id="pixels" checked>Pixels</label>
+        <label><input type="checkbox" id="crt">CRT</label>
+        <label hidden><input type="checkbox" id="sound" checked>Sound</label>
+      </div>
+      <button id="go" disabled>Loading…</button>
+    </div>
+    <div id="keys">
+      <div class="desktop">
+        <span><kbd>W S</kbd> Move</span><span><kbd>← →</kbd> Turn</span><span><kbd>A D</kbd> Strafe</span>
+        <span><kbd>F</kbd> Fire</span><span><kbd>Space</kbd> Use</span><span><kbd>F1</kbd> Keys</span>
+      </div>
+      <div class="mobile">Move with the pad. Drag to turn. Tap the screen to select a menu item.</div>
+    </div>
+  </article>
+  <footer>Built with <a href="https://github.com/lowtolerance/TAF">TAF</a> and id Software’s GPL engine via <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a>.<span id="credit" hidden> Game data by <a href="https://freedoom.github.io">Freedoom</a>.</span></footer>
+</section>
+<nav id="tools" aria-label="Game controls">
+  <button id="mode" aria-label="Native pixels" title="Switch between pixels and text" aria-pressed="true">Pixels</button>
+  <button id="size" title="Cycle text resolution" hidden>Detail</button>
+  <button id="aspect" title="Cycle display scaling">4:3</button>
+  <button id="filter" aria-label="CRT effect" title="Toggle CRT effect" aria-pressed="false">CRT</button>
+  <button id="mute" aria-pressed="true" aria-label="Sound" hidden>
+    <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M2 9H6L11 5V19L6 15H2Z"/><path class="on" d="M15 8Q19 12 15 16 M18 5Q25 12 18 19"/><path class="off" d="M15 9L21 15M21 9L15 15"/>
+    </svg>
+  </button>
+  <button id="fullscreen" aria-label="Toggle fullscreen" title="Toggle fullscreen" hidden>
+    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" viewBox="0 0 20 20"><path d="M2 7V2H7 M13 2H18V7 M18 13V18H13 M7 18H2V13"/></svg>
+  </button>
+  <button id="leave" title="Leave game (Ctrl+X)">Leave</button>
+</nav>
 <main id="stage">
-  <canvas id="screen" tabindex="0" aria-label="Doom, drawn in text characters"></canvas>
-  <section id="start">
-    <h1>Doom in text mode</h1>
-    <p id="say">Every frame is made of colored text characters, 35 times a second.</p>
-    <div id="bar"><i></i></div>
-    <button id="go" disabled>Loading</button>
-    <small id="keys">Move W S or arrows, step aside A D, fire F, open Space, weapons 1 to 7, map Tab, menu Esc. Click the picture to aim with the mouse. F1 lists every key.</small>
-    <small>Runs on <a href="https://github.com/lowtolerance/TAF">TAF</a>. Game data by the <a href="https://freedoom.github.io">Freedoom</a> project. Engine from id Software's GPL release, by way of <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a>.</small>
-  </section>
+  <div id="tube">
+    <canvas id="screen" tabindex="0" aria-label="Game. Click to aim with the mouse. F1 for keys, Shift+Tab for controls."></canvas>
+  </div>
 </main>
 <div id="pads">
-  <div id="stick" aria-label="Move and turn"><i></i></div>
-  <div id="mid"><button data-key="escape">Menu</button><button data-key="tab">Map</button><button id="weapon">Weapon</button><button id="size">Detail</button></div>
+  <div id="stick" role="group" aria-label="Move and turn"><i></i></div>
+  <div id="mid">
+    <button data-key="escape">Menu</button><button data-key="tab" id="map">Map</button>
+    <button id="weapon">Weapon</button><button data-key="p" id="pause">Pause</button>
+    <button data-key="h" id="hud">HUD</button><button data-key="f1" id="help">Help</button>
+  </div>
   <div id="act"><button data-key=" " id="use">Use</button><button id="fire" data-key="ctrl">Fire</button></div>
 </div>
 <script type="module" src="./main.js"></script>

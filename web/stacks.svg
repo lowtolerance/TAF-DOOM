@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 500" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#0a1728"/><stop offset=".34" stop-color="#32334e"/>
+      <stop offset=".49" stop-color="#9a4f5c"/><stop offset=".68" stop-color="#f57b50"/>
+      <stop offset="1" stop-color="#ffcf68"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffedaf"/><stop offset=".76" stop-color="#ffa865"/><stop offset="1" stop-color="#f07042"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffb46c"/><stop offset="1" stop-color="#fb733c" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="stars" width="231" height="141" patternUnits="userSpaceOnUse">
+      <path fill="#eef7ff" opacity=".6" d="M40 23h2v2h-2zM72 55h1v1h-1zM178 47h2v2h-2zM22 86h1v1h-1zM151 121h2v2h-2zM122 52h1v1h-1zM66 112h1v1h-1zM209 17h1v1h-1zM128 13h1v1h-1zM169 78h1v1h-1z"/>
+    </pattern>
+    <pattern id="windows" width="24" height="16" patternUnits="userSpaceOnUse">
+      <path fill="#5fe3d9" d="M1 2h12v3H1zM16 2h5v3h-5z"/><path fill="#245062" d="M1 9h20v3H1z"/>
+    </pattern>
+    <pattern id="gate" width="20" height="16" patternUnits="userSpaceOnUse">
+      <path fill="#f5854a" d="M9 0H20L11 16H0Z"/>
+    </pattern>
+    <g id="beacon"><circle fill="#f24538" r="8" opacity=".2"/><circle fill="#ff8053" r="3"/><circle fill="#ffdf8a" r="1.5"/></g>
+    <g id="antenna">
+      <path fill="#172438" d="M-12 146L-3 49V19H-1V0H1V19H3V49L12 146H8L0 65L-8 146Z"/>
+      <path fill="none" stroke="#172438" stroke-width="2" d="M-9 134L7 113L-5 97L5 82M9 134L-7 113L5 97L-5 82M-14 49H14M-8 28H8M-10 114H10M-9 62H9"/>
+      <use href="#beacon"/>
+    </g>
+    <g id="chimney">
+      <path fill="#182236" d="M0 0H23L30 196H-7Z"/>
+      <path fill="#293649" d="M3 0H11V195H-2Z"/>
+      <path fill="#cd5742" d="M0 8H23V14H0ZM-1 27H24V33H-1ZM-1 46H24V52H-1Z"/>
+      <path fill="#111a2a" d="M-4 0H27V5H-4ZM-6 66H29V71H-6ZM-8 126H31V131H-8Z"/>
+      <use href="#beacon" x="1"/>
+    </g>
+    <g id="plant">
+      <path fill="#192737" d="M0 140V46H14V35H55V25H90V0H131V19H158V94H188V140Z"/>
+      <path fill="#0f1927" d="M19 140V56H39V140M105 140V0H131V19H158V140M61 140V25H83V140"/>
+      <path fill="url(#windows)" d="M5 63H53V81H5ZM87 32H151V55H87ZM87 64H151V72H87Z"/>
+      <path fill="#ef8850" d="M8 91H31V94H8ZM43 91H50V94H43ZM92 12H119V15H92Z"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H760V500H0Z"/>
+  <path fill="url(#stars)" d="M0 0H760V280H0Z"/>
+  <circle cx="531" cy="283" r="222" fill="url(#glow)" opacity=".6"/>
+  <circle cx="531" cy="283" r="93" fill="url(#sun)"/>
+  <path fill="#975062" opacity=".65" d="M320 225H451L473 228H545L522 231H340ZM760 243H609L565 249H499L536 252H760ZM760 262H541L567 265H760Z"/>
+  <path fill="#f9a069" d="M0 269H143L184 275H274L295 279H421L324 282H0ZM275 298H374L415 291H533L508 294H450L406 301H275ZM618 218H710L741 214H760V219Z"/>
+  <path fill="#9d4c55" d="M0 287L69 312L147 290L208 326L274 294L329 325L358 318L388 331L471 294L503 306L522 295L572 321L655 267L716 298L760 290V500H0Z"/>
+  <path fill="#54364a" d="M0 316L57 334L151 301L196 325L219 317L311 367L400 342L424 346L492 317L559 339L583 323L616 334L696 289L760 321V500H0Z"/>
+  <path fill="#312c43" d="M0 319H81V302H105V321H165V326H194V291H199V352H253V344H299V360H357V320H389V331H415V366H446V351H473V344H485V335H509V361H527V338H536V310H546V349H574V321H630V280H649V285H760V500H0Z"/>
+  <use href="#antenna" transform="translate(231 239) scale(.85)"/>
+  <use href="#antenna" transform="translate(405 267) scale(.67)"/>
+  <use href="#antenna" transform="translate(613 188) scale(1.25)"/>
+  <use href="#chimney" transform="translate(651 182) scale(1.2)"/>
+  <use href="#chimney" transform="translate(706 223)"/>
+  <use href="#chimney" transform="translate(76 257) scale(.77)"/>
+  <use href="#chimney" transform="translate(118 238) scale(.95)"/>
+  <path stroke="#142133" fill="none" stroke-width="2" d="M76 292Q162 360 231 287Q321 379 405 300Q510 374 613 250Q722 350 800 267M76 302Q162 368 231 289Q321 388 405 303Q510 402 613 252Q722 367 800 270"/>
+  <use href="#plant" x="257" y="324"/>
+  <use href="#plant" x="112" y="332"/>
+  <use href="#plant" x="551" y="315"/>
+  <use href="#plant" transform="translate(394 345) scale(.83)"/>
+  <path fill="#121b28" d="M0 318H57V333H139V357H206V395H296V417H482V391H592V366H631V331H711V301H760V500H0Z"/>
+  <path fill="#263644" d="M0 335H57V359H139V378H180V383H0ZM645 348H760V367H645ZM242 410H280V447H242ZM493 398H531V448H493Z"/>
+  <path fill="url(#windows)" d="M0 337H52V350H0ZM6 368H129V395H6ZM164 393H198V406H164ZM656 344H760V367H656ZM585 383H731V394H585ZM214 415H275V423H214Z"/>
+  <path fill="#0b121d" d="M0 410H120V417H206V440H302V403L318 387H440L456 403V440H556V416H597V408H760V500H0Z"/>
+  <path fill="#1e2f3e" d="M315 442V409L325 399H434L443 409V442Z"/>
+  <path fill="url(#gate)" d="M319 392H439V402H319Z"/>
+  <path fill="#060f17" d="M328 442V416H430V442Z"/>
+  <path fill="#64e0d4" d="M334 410H424V413H334ZM314 417H317V436H314ZM442 417H445V436H442Z"/>
+  <path fill="#1b2833" d="M328 442H430L673 500H83Z"/>
+  <path fill="#304450" d="M355 442H403L525 500H230Z"/>
+  <path fill="#0e1724" d="M353 442H355L230 500H213ZM403 442H405L547 500H525ZM326 456H432L436 458H322ZM280 477H478L486 481H272Z"/>
+  <path fill="#ef7943" d="M333 442H336L126 500H106ZM422 442H425L652 500H632Z"/>
+  <path fill="#121d2a" stroke="#263847" stroke-width="3" d="M0 420L317 438V444L0 489ZM760 420L441 438V444L760 489Z"/>
+  <path fill="#070e16" d="M0 384H44V500H0ZM123 409H146V481H123ZM224 425H235V463H224ZM704 378H749V500H704ZM603 406H625V490H603ZM516 423H527V465H516Z"/>
+  <path fill="#ff8d47" d="M0 390H44V401H0ZM123 413H146V420H123ZM224 428H235V432H224ZM704 384H749V395H704ZM603 411H625V418H603ZM516 426H527V430H516Z"/>
+</svg>

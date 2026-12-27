@@ -1,7 +1,8 @@
 // Doom's menus, messages and status bar as real text, so they can be read at any size.
-import { rgb } from '@lowtolerance/taf/term/screen';
+import { rgb, BOLD } from '@lowtolerance/taf/term/screen';
+import { strWidth, truncate } from '@lowtolerance/taf/term/width';
 import { dim } from './pixels.js';
-import { TEXT, LEVEL, INTERMISSION } from './engine.js';
+import { TEXT, LEVEL, INTERMISSION, TITLE } from './engine.js';
 
 const common = {
   M_NEWG: 'New Game', M_NGAME: 'New Game', M_OPTION: 'Options', M_OPTTTL: 'Options', M_LOADG: 'Load Game', M_SAVEG: 'Save Game',
@@ -16,34 +17,71 @@ const NAMES = {
     M_EPI1: 'Knee-Deep in the Dead', M_EPI2: 'The Shores of Hell', M_EPI3: 'Inferno', M_EPI4: 'Thy Flesh Consumed' },
 };
 const TITLES = new Set(['M_DOOM', 'M_NEWG', 'M_SKILL', 'M_EPISOD', 'M_OPTTTL', 'M_LOADG', 'M_SAVEG', 'M_SVOL']);
-const WEAPONS = ['Fist', 'Pistol', 'Shotgun', 'Chaingun', 'Rockets', 'Plasma', 'BFG 9000', 'Chainsaw', 'Super Shotgun'];
+export const WEAPONS = ['Fist', 'Pistol', 'Shotgun', 'Chaingun', 'Rockets', 'Plasma', 'BFG 9000', 'Chainsaw', 'Super Shotgun'];
+const SHORT = ['Fist', 'Pst', 'SG', 'CG', 'RL', 'Pls', 'BFG', 'Saw', 'SSG'];
 
 const paint = (color, index) => ({ color, index });
 const INK = {
-  red: paint(rgb(255, 72, 56), 9), dark: paint(rgb(18, 6, 6), 0), edge: paint(rgb(150, 30, 22), 1), text: paint(rgb(226, 214, 200), 7),
-  bright: paint(rgb(255, 255, 255), 15), gold: paint(rgb(255, 196, 64), 11), quiet: paint(rgb(140, 124, 114), 8),
-  green: paint(rgb(110, 220, 90), 10), blue: paint(rgb(100, 140, 255), 12),
+  red: paint(rgb(255, 105, 82), 9), dark: paint(rgb(9, 19, 30), 0), edge: paint(rgb(255, 151, 78), 1), text: paint(rgb(249, 244, 229), 7),
+  bright: paint(rgb(255, 255, 255), 15), gold: paint(rgb(255, 201, 88), 11), quiet: paint(rgb(184, 207, 219), 7),
+  green: paint(rgb(109, 231, 206), 10), blue: paint(rgb(135, 182, 255), 14),
 };
 /** Colors for this terminal: exact, or one of the classic 16. */
 export const inks = classic => Object.fromEntries(Object.entries(INK).map(([k, v]) => [k, classic ? v.index : v.color]));
 
-/** A window over the picture. rows: { text, value, title, on, dim } */
-export function panel(s, rows, ink, { classic, foot = '', wide = 0 } = {}) {
-  const inner = Math.min(s.cols - 4, Math.max(wide, foot.length + 2, ...rows.map(r => r.text.length + (r.value !== undefined ? r.value.length + 3 : 0) + (r.title ? 2 : 5))));
-  const w = inner + 2, h = Math.min(s.rows, rows.length + 2), x = s.cols - w >> 1, y = Math.max(0, s.rows - h >> 1);
-  if (classic) s.fill(x, y, w, h, ' ', { bg: 0 }); else { dim(s, x + 1, y + 1, w, h, 0.4); s.fill(x, y, w, h, ' ', { bg: ink.dark }); }
-  s.box(x, y, w, h, { fg: ink.edge, bg: ink.dark }, { kind: classic ? 'double' : 'heavy', fillInside: false });
-  // A long list follows the row that is picked.
-  const room = h - 2, on = rows.findIndex(r => r.on), top = Math.max(0, Math.min(rows.length - room, on - room + 2));
+const fitText = (text, width, ink) => {
+  const value = truncate(text, width);
+  return ink.dark === 0 ? value.replace(/…$/, '»') : value;
+};
+
+/** Keep the frame and menu selection visible on short terminals. Help pages
+ * wrap in either direction, even if the terminal changed size mid-page. */
+export function panel(s, rows, ink, { classic = ink.dark === 0, foot = '', wide = 0, page, follow } = {}) {
+  if (!rows.length) return;
+  const frame = s.cols >= 8 && s.rows >= 3 ? 1 : 0;
+  const inner = Math.min(s.cols - 2 * frame, Math.max(wide, strWidth(foot) + 2,
+    ...rows.map(r => strWidth(r.text) + (r.value ? strWidth(r.value) + 2 : 0) + (r.title ? 4 : 5))));
+  const w = inner + 2 * frame, x = (s.cols - w) >> 1, left = x + frame;
+  const heading = frame && rows[0].title && rows[1]?.title && rows.some(r => !r.title) ? rows[0].text : '';
+  if (heading) rows = rows.slice(rows[1].text ? 1 : 2);
+  const capacity = s.rows - 2 * frame, count = Math.ceil(rows.length / capacity);
+  // Balance help over its pages so a final binding never gets a tall empty panel.
+  const room = page === undefined ? Math.min(rows.length, capacity) : Math.ceil(rows.length / count);
+  const h = room + 2 * frame, y = (s.rows - h) >> 1;
+  const on = rows.findIndex(r => r.on);
+  let top = Math.max(0, Math.min(rows.length - room, (follow ?? on) - Math.floor(room / 2)));
+  if (page !== undefined && count > 1) {
+    const p = ((page % count) + count) % count;
+    top = p * room;
+    const number = `${p + 1}/${count}`;
+    foot = inner >= 24 ? `Arrows ${number}   Esc close` : `< ${number} >`;
+  }
+  const middle = (at, text, fg, bold = false) =>
+    s.center(at, fitText(text, inner, ink), { fg, bg: ink.dark, at: bold ? BOLD : 0 }, left, inner);
+  if (!classic) dim(s, x + 1, y + 1, w, h, 0.4);
+  s.fill(x, y, w, h, ' ', { bg: ink.dark });
+  if (frame) {
+    s.box(x, y, w, h, { fg: classic ? ink.red : ink.edge, bg: ink.dark }, { kind: classic ? 'double' : 'heavy', fillInside: false });
+    if (heading) middle(y, ` ${heading} `, ink.gold, true);
+    if (foot) middle(y + h - 1, ` ${foot} `, classic ? ink.text : ink.green);
+  }
+  const pad = inner >= 18 ? 1 : 0, marker = on < 0 ? 0 : inner >= 12 ? 2 : 1;
   rows.slice(top, top + room).forEach((r, i) => {
-    const at = y + 1 + i, bg = r.on ? ink.edge : ink.dark;
-    if (r.on) s.fill(x + 1, at, inner, 1, ' ', { bg });
-    if (r.title) return void s.put(x + 1 + (inner - r.text.length >> 1), at, r.text, { fg: r.quiet ? ink.quiet : ink.red, bg, at: 1 });
-    if (r.on) s.put(x + 2, at, classic ? '>' : '►', { fg: ink.gold, bg });
-    s.put(x + 4, at, r.text.slice(0, inner - 4), { fg: r.on ? ink.bright : ink.text, bg });
-    if (r.value !== undefined) s.put(x + inner - r.value.length, at, r.value, { fg: ink.gold, bg });
+    const at = y + frame + i, bg = r.on ? ink.edge : ink.dark;
+    if (r.title) return middle(at, r.text, r.quiet ? ink.quiet : ink.gold, true);
+    if (r.on) {
+      s.fill(left, at, inner, 1, ' ', { bg });
+      s.put(left + pad, at, classic ? '>' : '►', { fg: classic ? ink.gold : ink.dark, bg });
+    }
+    const space = inner - pad * 2 - marker;
+    const keep = Math.min(strWidth(r.text), Math.ceil(space / 2));
+    const value = fitText(r.value ?? '', space - keep - 1, ink);
+    const limit = space - strWidth(value) - (value ? 1 : 0);
+    // Show the insertion point when the typed save name exceeds the slot.
+    const label = r.slot && r.on && limit > 0 ? r.text.slice(-limit) : r.text;
+    s.put(left + pad + marker, at, fitText(label, limit, ink), { fg: r.on ? (classic ? ink.bright : ink.dark) : ink.text, bg, at: r.on ? BOLD : 0 });
+    if (value) s.put(left + inner - pad - strWidth(value), at, value, { fg: classic ? ink.gold : r.on ? ink.dark : ink.green, bg });
   });
-  if (foot && s.rows > h) s.put(x + (w - foot.length - 2 >> 1), y + h - 1, ` ${foot} `, { fg: ink.quiet, bg: ink.dark });
 }
 
 /** Rebuild a menu from the pieces Doom drew: pieces at the same height share a row. */
@@ -54,7 +92,12 @@ export function menuRows(lines, game) {
     if (l.kind > TEXT.field) continue;
     const r = row(l.y);
     if (l.kind === TEXT.cursor) r.on = true;
-    else if (l.kind === TEXT.thermo) { const n = Math.max(0, Math.min(l.a - 1, l.b)); r.text = '  ' + '█'.repeat(n + 1) + '░'.repeat(Math.max(0, l.a - 1 - n)); }
+    else if (l.kind === TEXT.thermo) {
+      const max = Math.max(0, l.a - 1), n = Math.max(0, Math.min(max, l.b));
+      r.text = '  ' + '█'.repeat(n) + '░'.repeat(max - n);
+      r.value = `${n}/${max}`;
+      r.slider = `${n} of ${max}`;
+    }
     else if (l.kind === TEXT.field) r.slot = true;
     else if (l.kind === TEXT.text) r.text += l.text;
     else {
@@ -70,25 +113,77 @@ export function menuRows(lines, game) {
   return out;
 }
 
-const clock = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
-const levelName = s => s.commercial ? `MAP${String(s.level).padStart(2, '0')}` : `E${s.episode}M${s.level}`;
+/** A reader can announce the selected control. Keep user-entered save
+ * names, prompt contents and arbitrary game strings out of host metadata. */
+export function menuDescription(lines = [], game) {
+  if (!lines.some(l => l.kind <= TEXT.field)) return '';
+  if (!lines.some(l => l.kind === TEXT.cursor)) return 'Game prompt';
+  const names = NAMES[game] ?? NAMES.doom;
+  const safe = lines.filter(l => l.kind === TEXT.cursor || l.kind === TEXT.field ||
+    l.kind === TEXT.label && Object.hasOwn(names, l.text) ||
+    l.kind === TEXT.thermo && Number.isInteger(l.a) && l.a > 0 && l.a <= 16 && Number.isInteger(l.b));
+  const rows = menuRows(safe, game);
+  const title = rows.findLast(r => r.title && r.text)?.text ?? 'Game menu';
+  const slot = rows.filter(r => r.slot).findIndex(r => r.on);
+  if (slot >= 0) return `${title}. Slot ${slot + 1}`;
+  const index = rows.findIndex(r => r.on), item = rows[index];
+  if (!item?.text) return title;
+  const value = item.value ?? rows[index + 1]?.slider;
+  return [title + '.', item.text, value].filter(Boolean).join(' ');
+}
 
-/** One row with everything the status bar says. */
+export const clock = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+export const levelName = s => s.commercial ? `MAP${String(s.level).padStart(2, '0')}` : `E${s.episode}M${s.level}`;
+
+/** Reserve room for vitals, ammo and key colors before adding level statistics. */
 export function statusRow(s, y, st, ink, extra = '') {
-  s.fill(0, y, s.cols, 1, ' ', { bg: ink.dark });
-  const bg = ink.dark, bit = (x, text, fg, at = 1) => s.put(x, y, text, { fg, bg, at });
-  let x = 1;
-  const classic = ink.dark === 0; // CP437 has these hearts among its control codes, so few lines carry them
-  x = bit(x, classic ? 'Health ' : '♥ ', ink.red); x = bit(x, `${st.health}%`.padEnd(5), st.health <= 25 ? ink.red : ink.bright);
-  x = bit(x, classic ? 'Armor ' : '♦ ', st.armorType === 2 ? ink.blue : ink.green); x = bit(x, `${st.armor}%`.padEnd(5), ink.bright);
-  x = bit(x, WEAPONS[st.weapon] ?? '', ink.quiet, 0) + 1;
-  if (st.ammo >= 0) x = bit(x, String(st.ammo), st.ammo ? ink.gold : ink.red) + 1;
-  [[1, 8, ink.blue], [2, 16, ink.gold], [4, 32, ink.red]].forEach(([card, skull, c]) => { if (st.keys & (card | skull)) x = bit(x, '■', c); });
-  const right = [levelName(st), `K ${st.kills}/${st.totalKills}`, `I ${st.items}/${st.totalItems}`, `S ${st.secrets}/${st.totalSecrets}`, clock(st.seconds)];
-  while (right.length > 1 && x + right.join('  ').length + 2 > s.cols) right.splice(right.length > 2 ? right.length - 2 : 1, 1);
-  const text = right.join('  ');
-  if (extra && x + extra.length + text.length + 4 < s.cols) bit(x + 2, extra, ink.green, 0);
-  if (x + text.length + 1 < s.cols) bit(s.cols - text.length - 1, text, ink.quiet, 0);
+  const { cols } = s, bg = ink.dark, margin = cols >= 40 ? 1 : 0;
+  s.fill(0, y, cols, 1, ' ', { bg });
+  let x = margin;
+  const bit = (text, fg, bold = false) => {
+    x = s.put(x, y, fitText(text, cols - margin - x, ink), { fg, bg, at: bold ? BOLD : 0 });
+  };
+  const compact = cols < 62, tiny = cols < 34;
+  function vital(label, amount, color, warning) {
+    bit(label, color, true);
+    const value = String(Math.max(0, amount));
+    bit(tiny ? value : `${value.padStart(3)}%`, warning ? ink.red : ink.bright, true);
+    if (cols >= 100) {
+      // Meters saturate at 100. The number still shows power-ups above 100.
+      const fill = Math.max(0, Math.min(6, Math.ceil(amount * 6 / 100)));
+      bit(' ' + '█'.repeat(fill) + '░'.repeat(6 - fill), color);
+    }
+    x += compact ? 1 : 2;
+  }
+  vital(tiny ? 'H' : compact ? 'HP' : 'Health ', st.health, ink.red, st.health <= 25);
+  vital(tiny ? 'A' : compact ? 'AR' : 'Armor ', st.armor, st.armorType === 2 ? ink.blue : ink.green);
+  if (cols >= 23 || st.ammo < 0) bit((compact ? SHORT : WEAPONS)[st.weapon] ?? '', ink.text);
+  if (st.ammo >= 0) bit(`${cols < 23 ? 'AM' : ' '}${st.ammo}`, st.ammo ? ink.gold : ink.red, true);
+  if (st.keys) {
+    x += compact ? 1 : 2;
+    // Each color has a letter so the indicator works without color cues.
+    if (st.keys & 9) bit('B', ink.blue, true);
+    if (st.keys & 18) bit('Y', ink.gold, true);
+    if (st.keys & 36) bit('R', ink.red, true);
+  }
+  const level = levelName(st), time = clock(st.seconds), gap = cols < 86 ? ' ' : '  ';
+  let remaining = cols - margin - x - gap.length - level.length;
+  if (remaining < 0) return;
+  let end = '';
+  if (remaining >= time.length + gap.length) { end = gap + time; remaining -= end.length; }
+  if (extra && remaining >= strWidth(extra) + gap.length) {
+    bit(gap + extra, ink.green);
+    remaining -= strWidth(extra) + gap.length;
+  }
+  let stats = '';
+  for (const item of [`K ${st.kills}/${st.totalKills}`, `I ${st.items}/${st.totalItems}`, `S ${st.secrets}/${st.totalSecrets}`]) {
+    if (stats.length + gap.length + item.length > remaining) break;
+    stats += gap + item;
+  }
+  x = cols - margin - level.length - stats.length - end.length;
+  bit(level, ink.gold, true);
+  if (stats) bit(stats, ink.quiet);
+  if (end) bit(end, ink.text);
 }
 
 export function tallyRows(st) {
@@ -97,19 +192,54 @@ export function tallyRows(st) {
     { text: 'Secrets', value: pct(st.percentSecrets) }, { text: 'Time', value: time(st.time) }, ...(st.par > 0 ? [{ text: 'Par', value: time(st.par) }] : [])];
 }
 
+// Engine lines are Latin-1. Wrap the completed message first so words never
+// jump between rows as the finale reveals them one character at a time.
+function messageRows(text, width, shown = text.length) {
+  const rows = [];
+  let start = 0, follow = 0;
+  for (let line of text.split('\n')) {
+    do {
+      let end = Math.min(width, line.length);
+      if (end < line.length && line.lastIndexOf(' ', end) > 0) end = line.lastIndexOf(' ', end);
+      if (start <= shown) follow = rows.length;
+      rows.push({ text: line.slice(0, Math.max(0, Math.min(end, shown - start))) });
+      const step = end + Number(line[end] === ' ');
+      line = line.slice(step);
+      start += step;
+    } while (line);
+    start++;
+  }
+  return { rows, follow };
+}
+
 /** Everything Doom would have written over its picture. */
-export function overlay(s, frame, st, ink, { classic, game, area, small }) {
+export function overlay(s, frame, st, ink, { classic, game, area, small, help = false }) {
   const { lines } = frame, story = lines.find(l => l.kind === TEXT.story);
-  if (story) panel(s, story.text.slice(0, story.a).split('\n').concat(Array(Math.max(0, story.text.split('\n').length - story.text.slice(0, story.a).split('\n').length)).fill(''))
-    .map(text => ({ text })), ink, { classic, wide: Math.max(...story.text.split('\n').map(t => t.length)) + 6 });
+  const width = Math.max(1, s.cols - 4);
+  if (story) {
+    const { rows, follow } = messageRows(story.text, width, story.a);
+    panel(s, rows, ink, { classic, follow, wide: Math.max(...story.text.split('\n').map(t => t.length)) + 4 });
+  }
   if (st.screen === INTERMISSION && small && st.tally) panel(s, tallyRows(st), ink, { classic, wide: 26, foot: 'Enter' });
+  if (st.screen === TITLE && !st.menu && !help) {
+    const choices = [' Enter menu   F1 keys   Ctrl+X leave ', ' Enter menu   F1 keys ', 'Enter menu', 'Enter'];
+    const text = choices.find(t => t.length <= s.cols) ?? 'Enter'.slice(0, s.cols);
+    s.center(s.rows - 1, text, { fg: ink.gold, bg: ink.dark, at: BOLD });
+  }
   if (st.screen === LEVEL) for (const l of lines) if (l.kind === TEXT.hud && l.text.trim()) {
     // Doom's own level names do not fit Freedoom's levels.
     const title = l.y > 100 && game === 'freedoom' ? levelName(st) : l.text.trim();
-    const text = ` ${title} `, y = l.y > 100 ? area.y + area.h - 1 : area.y;
-    s.put(area.x + 1, y, text.slice(0, area.w - 2), { fg: ink.gold, bg: ink.dark, at: 1 });
+    const y = l.y > 100 ? area.y + area.h - 1 : area.y;
+    s.put(area.x + 1, y, fitText(` ${title} `, area.w - 2, ink), { fg: ink.gold, bg: ink.dark, at: BOLD });
   }
-  if (st.paused && !st.menu) panel(s, [{ text: 'P A U S E D', title: true }], ink, { classic });
+  if (st.paused && !st.menu) panel(s, [{ text: 'P A U S E D', title: true }], ink, { classic, foot: 'P resume' });
   const rows = menuRows(lines, game);
-  if (rows.length) panel(s, rows, ink, { classic, wide: 30, foot: st.typing ? 'type a name, then Enter' : lines.some(l => l.kind === TEXT.cursor) ? 'arrows, Enter, Esc' : '' });
+  if (!rows.length) return;
+  if (rows.some(r => r.on)) {
+    panel(s, rows, ink, { classic, wide: 30, foot: st.typing ? 'Enter save   Esc cancel' : 'Arrows   Enter   Esc' });
+  } else {
+    // Keep a confirmation's response prompt visible on a short screen.
+    const message = messageRows(rows.map(r => r.text).join('\n'), width);
+    panel(s, message.rows.map(r => ({ ...r, title: true })), ink, { classic, wide: 30, follow: message.follow });
+  }
 }

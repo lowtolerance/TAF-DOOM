@@ -14,6 +14,7 @@
 #include "d_items.h"
 #include "d_main.h"
 #include "d_player.h"
+#include "g_game.h"
 #include "i_sound.h"
 #include "sounds.h"
 #include "i_video.h"
@@ -22,6 +23,7 @@
 #include "p_local.h"
 #include "r_local.h"
 #include "r_main.h"
+#include "st_stuff.h"
 #include "v_video.h"
 #include "w_file.h"
 #include "w_wad.h"
@@ -183,7 +185,54 @@ EXPORT(taf_start) void taf_start(void)
     joybspeed = 29;
 }
 
-EXPORT(taf_tick) void taf_tick(void) { taf_clock++; doomgeneric_Tick(); }
+int taf_seats;
+
+EXPORT(taf_duel_seats) int taf_duel_seats(void) { return taf_seats; }
+
+EXPORT(taf_tick) void taf_tick(void)
+{
+    if (taf_seats) return;
+    taf_clock++;
+    doomgeneric_Tick();
+}
+
+// A single set of commands advances all players exactly once. Render
+// requests below can be dropped, reordered or repeated independently.
+EXPORT(taf_duel_tick) int taf_duel_tick(unsigned int a, unsigned int b,
+                                       unsigned int c, unsigned int d)
+{
+    const unsigned int inputs[MAXPLAYERS] = {a, b, c, d};
+    if (!taf_seats || gamestate != GS_LEVEL) return 0;
+    taf_clock++;
+    G_DuelTick(inputs);
+    return gamestate == GS_LEVEL;
+}
+
+EXPORT(taf_duel_leave) int taf_duel_leave(unsigned int player)
+{
+    if (player >= taf_seats || !playeringame[player] || gamestate != GS_LEVEL) return 0;
+    playeringame[player] = false;
+    mobj_t *mo = players[player].mo;
+    // Unlink both the visible sprite and its collision box immediately.
+    // Keep the inert object allocated until the match ends: live missiles
+    // and death cameras can still hold references to their original owner.
+    P_UnsetThingPosition(mo);
+    mo->thinker.function.acp1 = NULL;
+    mo->flags &= ~(MF_SOLID | MF_SHOOTABLE);
+    mo->player = NULL;
+    return 1;
+}
+
+EXPORT(taf_duel_render) void taf_duel_render(unsigned int player)
+{
+    if (player >= taf_seats || !playeringame[player] || gamestate != GS_LEVEL) return;
+    ST_SetPlayerPalette(player);
+    // Neither a map with missing textures nor a translucent effect should
+    // expose any pixels left over from another seat's previous view.
+    memset(I_VideoBuffer, 0, SCREENWIDTH * SCREENHEIGHT);
+    R_RenderPlayerView(&players[player]);
+    I_FinishUpdate();
+}
 
 // Use text for menus and messages, and show the view this large (10: with the status bar, 11: full).
 EXPORT(taf_display) void taf_display(int text, int blocks)
@@ -197,10 +246,8 @@ extern int cnt_kills[], cnt_items[], cnt_secret[], cnt_time, cnt_par;
 extern int saveStringEnter;
 extern int WI_State(void);
 
-EXPORT(taf_state) int *taf_state(void)
+static int *read_state(int *out, player_t *p)
 {
-    static int out[48];
-    player_t *p = &players[consoleplayer];
     int i = 0, k, ammo = weaponinfo[p->readyweapon].ammo;
     out[i++] = gamestate;           out[i++] = menuactive;
     out[i++] = paused;              out[i++] = automapactive;
@@ -225,5 +272,39 @@ EXPORT(taf_state) int *taf_state(void)
     out[i++] = gamemode == commercial;
     out[i++] = WI_State();
     if (p->mo) { out[i++] = p->mo->x >> FRACBITS; out[i++] = p->mo->y >> FRACBITS; out[i++] = p->mo->angle >> 24; }
+    return out;
+}
+
+EXPORT(taf_state) int *taf_state(void)
+{
+    static int out[48];
+    return read_state(out, &players[consoleplayer]);
+}
+
+EXPORT(taf_duel_state) int *taf_duel_state(unsigned int player)
+{
+    static int states[MAXPLAYERS][49 + MAXPLAYERS];
+    if (player >= taf_seats) return NULL;
+    int *out = read_state(states[player], &players[player]);
+    int best = 0;
+    boolean rival = false;
+    for (int i = 0; i < taf_seats; i++)
+    {
+        // Earned frags remain even if the victim subsequently leaves.
+        int score = 0;
+        for (int j = 0; j < taf_seats; j++)
+            score += i == j ? -players[i].frags[j] : players[i].frags[j];
+        out[48 + i] = score;
+        if (i != player && playeringame[i] && (!rival || score > best))
+        {
+            best = score;
+            rival = true;
+        }
+    }
+    out[44] = out[48 + player];
+    out[45] = best;
+    out[46] = leveltime;
+    out[47] = players[player].playerstate;
+    out[48 + MAXPLAYERS] = playeringame[player];
     return out;
 }

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TerminalSession } from '@lowtolerance/taf/session';
+import { runApp } from '@lowtolerance/taf/runtime';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { makeCaps } from '@lowtolerance/taf/term/caps';
 import { Screen, rgb } from '@lowtolerance/taf/term/screen';
@@ -34,7 +36,7 @@ test('plain keys walk, turn and shoot, and Ctrl+X leaves', async () => {
 
 test('kitty key releases stop you when you let go', async () => {
   await call({ caps: makeCaps('modern', { kittyKeyboard: true }) }, async (t, seen) => {
-    assert.ok(seen.text.includes('\x1b[>11u'));
+    assert.ok(seen.text.includes('\x1b[>31u'));
     t.send(Buffer.from('\x1b[119;1:1u')); await sleep(300); t.send(Buffer.from('\x1b[119;1:3u')); await sleep(2200); // Doom slides to a stop
     const a = seen.stats.state.x; await sleep(300);
     assert.ok(a > -416 + 40); assert.equal(seen.stats.state.x, a);
@@ -55,7 +57,7 @@ test('a slow terminal gets fewer frames, not a growing delay', async () => {
 });
 
 test('classic terminals get 16 colors and CP437 only', async () => {
-  await call({ caps: makeCaps('ansi') }, async (t, seen) => { assert.ok(!/[34]8;[25];/.test(seen.text)); assert.ok(seen.text.includes('\xdc') || seen.text.includes('\xdf')); assert.ok(!seen.text.includes('\x1b[>11u')); });
+  await call({ caps: makeCaps('ansi') }, async (t, seen) => { assert.ok(!/[34]8;[25];/.test(seen.text)); assert.ok(seen.text.includes('\xdc') || seen.text.includes('\xdf')); assert.ok(!seen.text.includes('\x1b[>31u')); });
 });
 
 test('the pixel surface finds edges, and keeps cells that already look right', () => {
@@ -64,4 +66,67 @@ test('the pixel surface finds edges, and keeps cells that already look right', (
   assert.equal(p.draw(s, pic, at), 1);
   assert.deepEqual(s.get(0, 0), { ch: '▌', fg: rgb(255, 0, 0), bg: rgb(0, 0, 0), at: 0 });
   assert.equal(p.draw(s, { ...pic, pixels: pixels.map(v => v * 2) }, at), 0);
+});
+
+test('the live engine presents graphical help, falling back to readable help if the grant ends', async () => {
+  const t = new MemoryTransport({ caps: makeCaps('modern', { kittyGraphics: true }) });
+  let images = 0, retired = 0, help = false, latest;
+  t.write = bytes => {
+    if (bytes.includes('\x1b_Ga=T')) images++;
+    if (bytes.includes('\x1b_Ga=d')) retired++;
+    if (bytes.includes('KEYS')) help = true;
+    return true;
+  };
+  const done = play(t, createDoom({ module: loadEngine(), ...loadGame(), args: ['-warp', '1', '1', '-nomonsters'] }),
+    { graphics: 'auto', stats: s => { latest = s; } });
+  async function until(check) {
+    const deadline = performance.now() + 6000;
+    while (!check() && performance.now() < deadline) await sleep(25);
+    assert.ok(check(), JSON.stringify({ images, retired, help, mode: latest?.mode, ticks: latest?.ticks }));
+  }
+  try {
+    await until(() => images > 0 && latest?.mode === 'pixels' && latest.ticks > 3);
+    const before = images;
+    t.send('\x1bOP');
+    await until(() => images > before && latest.help && latest.mode === 'pixels');
+    help = false;
+    t.caps.kittyGraphics = false;
+    await until(() => retired > 0 && help && latest.mode === 'text');
+    const after = images;
+    t.caps.kittyGraphics = true;
+    t.send(' ');
+    await until(() => images > after && !latest.help && latest.mode === 'pixels');
+    t.send('\x18');
+    assert.equal((await done).reason, 'left');
+    assert.ok(retired >= 2);
+  } finally { t.close(); await done.catch(() => {}); }
+});
+
+test('embedded TAF simulation drives the engine, recovers from blur and announces a real menu', async () => {
+  const t = new MemoryTransport({ cells: true, cols: 80, rows: 25 });
+  let grid, description = '', latest;
+  t.write = snapshot => { grid = snapshot; return true; };
+  const session = new TerminalSession(t, { keyPhases: true,
+    onSemantics: items => { description = items.map(item => item.label).join(' '); } });
+  const app = createDoom({ module: loadEngine(), ...loadGame(), args: ['-warp', '1', '1', '-nomonsters'] });
+  const done = runApp(session, app, { stats: s => { latest = s; } });
+  async function until(check) {
+    const deadline = performance.now() + 6000;
+    while (!check() && performance.now() < deadline) await Promise.race([sleep(25), done.then(() => { throw Error('unexpected exit'); })]);
+    assert.ok(check(), description);
+  }
+  try {
+    await until(() => latest?.ticks > 3 && grid?.actionRevision && description.includes('Health'));
+    const x = latest.state.x;
+    t.send({ name: 'char', ch: 'w', phase: 'press', actionRevision: grid.actionRevision });
+    await until(() => latest.state.x > x + 20);
+    t.send({ name: 'cancel', phase: 'cancel', actionRevision: grid.actionRevision });
+    t.send({ name: 'escape' });
+    await until(() => latest.state.menu && description.includes('New Game'));
+    t.resize(44, 16);
+    t.send({ name: 'f1' });
+    await until(() => grid.cols === 44 && description.includes('Keyboard help'));
+    t.send({ name: 'f12' });
+    assert.deepEqual(await done, { reason: 'left' });
+  } finally { t.close(); await done.catch(() => {}); }
 });

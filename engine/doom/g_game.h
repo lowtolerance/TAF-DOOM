@@ -67,6 +67,7 @@ void G_WorldDone (void);
 void G_BuildTiccmd (ticcmd_t *cmd, int maketic); 
 
 void G_Ticker (void);
+void G_DuelTick(const unsigned int inputs[MAXPLAYERS]);
 boolean G_Responder (event_t*	ev);
 
 void G_ScreenShot (void);

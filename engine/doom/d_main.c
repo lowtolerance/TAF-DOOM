@@ -443,7 +443,20 @@ void D_DoomLoop (void)
 
     main_loop_started = true;
 
-    TryRunTics();
+    if (taf_seats)
+    {
+        // Start at tic zero. The host can request any player's preview
+        // before sending the first set of commands.
+        R_SetViewSize(11, 0);
+        for (int i = 0; i < taf_seats; i++)
+        {
+            if (!players[i].mo)
+                I_Error("Missing deathmatch spawn for player %d", i+1);
+            players[i].viewz = players[i].mo->z + players[i].viewheight;
+        }
+    }
+    else
+        TryRunTics();
 
     I_SetWindowTitle(gamedescription);
     I_GraphicsCheckCommandLine();
@@ -461,7 +474,8 @@ void D_DoomLoop (void)
         wipegamestate = gamestate;
     }
 
-    doomgeneric_Tick();
+    if (!taf_seats)
+        doomgeneric_Tick();
 }
 
 
@@ -1837,6 +1851,10 @@ void D_DoomMain (void)
         M_StringCopy(file, P_SaveGameFile(startloadgame), sizeof(file));
         G_LoadGame(file);
     }
+
+    // WASI buffers stdout separately. Keep any missing spawn error at the
+    // end of the combined log that the host shows on a failed match start.
+    if (taf_seats) fflush(stdout);
 
     if (gameaction != ga_loadgame )
     {
