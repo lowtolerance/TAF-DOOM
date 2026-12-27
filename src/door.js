@@ -5,6 +5,8 @@
 // From the board, each with the caller's id:
 //   { t: 'open', id, cols, rows, saves, display?, rgb565?, maxFPS?, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
 //   open.duel = { account, name, size? } from the board instead of saves. Default 2, or 4 with ready.four.
+//   Optional open.destination '/doom/match/<id>' or '/doom/match/<id>/four'.
+//   Only send after board permission, explicit consent, and ready.destinations.
 //   { t: 'textOnly' | 'rgb565', id }    suspend/restore an initial pixel grant
 //   { t: 'key', id, key }                a TAF key event, from a terminal that reports presses only
 //   { t: 'press', id, name, down, repeat?, ctrl? } a key going down or up, where the terminal can tell
@@ -16,7 +18,7 @@
 //   { t: 'heard', id }                   the caller's terminal answered a probe
 //   { t: 'close', id }
 // To the board:
-//   { t: 'ready', duel: true, four: true }
+//   { t: 'ready', duel: true, four: true, destinations: true }
 //   { t: 'frame', id, cols, rows, ch, fg, bg, at }   ch holds code points, 0 for the rest of a wide one
 //   { t: 'rgb565', id, cols, rows, width, height, pixels }   one packed Uint16Array, same shown receipt
 //   { t: 'probe', id }                   ask the terminal to answer once it has drawn everything so far
@@ -198,9 +200,11 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
     let end;
     try {
       if (request.duel !== undefined) {
-        duel = join({ duel: request.duel, transport, video, classic, blocks, link, sampleClock: clock });
+        duel = join({ duel: request.duel, destination: request.destination, transport, video, classic, blocks, link, sampleClock: clock });
         end = await duel.promise;
       } else {
+        if (request.destination != null && request.destination !== '/doom')
+          throw new Error('A match link requires explicit deathmatch admission.');
         const services = { keyboard, link, blocks, ...(video && { display: video }),
           ...(classic && { colors: 16 }), ...(sound && { sound: soundFor(id, music, send) }) };
         const app = createApp({ module, ...game, storage: folderStorage(saves), clock });
@@ -228,5 +232,5 @@ if (process.send && import.meta.main !== false) {
   const module = loadEngine(), game = loadGame(process.env.DOOM_WAD || undefined);
   process.on('message', createDoorServer({ module, game, send }));
   process.on('disconnect', () => process.exit()); // the board is gone
-  send({ t: 'ready', duel: true, four: true });
+  send({ t: 'ready', duel: true, four: true, destinations: true });
 }

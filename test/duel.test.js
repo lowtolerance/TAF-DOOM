@@ -246,3 +246,35 @@ test('maps lacking the four required starts fail cleanly', () => {
   const d = start({ ...game, wad });
   assert.match(d.over.message, /Only 3 deathmatch spots, 4 required/);
 });
+
+test('named matches isolate callers from anonymous queues and reject mismatched admission', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const last = new Map(), events = [];
+  const receive = createDoorServer({ module, game, now: Date.now, observeDuel: e => events.push(e),
+    send: m => { if (m.t !== 'probe') last.set(m.id, m); } });
+  const open = (id, destination, size = 2) => {
+    const msg = request(id, id % 2 ? classic : web);
+    msg.duel.size = size;
+    return receive({ ...msg, destination });
+  };
+  const close = id => receive({ t: 'close', id });
+  const alpha = '/doom/match/17';
+  const waiting = [open(1, alpha), open(2), open(3, '/doom/match/18'), open(4, alpha + '/four', 4)];
+  t.mock.timers.tick(3100);
+  assert.equal(events.length, 0);
+  for (const path of [alpha + '/four', '/doom/match/../17', 17, '/doom/match/' + 'a'.repeat(65)]) {
+    await open(5, path);
+    assert.equal(last.get(5).reason, 'error');
+  }
+  waiting.push(open(5, alpha));
+  t.mock.timers.tick(3100);
+  assert.ok(events.length);
+  await open(6, alpha);
+  assert.equal(last.get(6).reason, 'error');
+  for (let id = 1; id <= 5; id++) close(id);
+  await Promise.all(waiting);
+  const reused = open(1, alpha);
+  assert.match(text(last.get(1)), /Waiting for another caller/);
+  close(1);
+  await reused;
+});
