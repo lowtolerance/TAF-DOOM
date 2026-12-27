@@ -148,7 +148,10 @@ export function createDuels({ module, game, now, observe }) {
   const accounts = new Set();
   const queues = { 2: [], 4: [] };
 
-  function match(players) {
+  // Each named queue holds at least one signed-in account, and uses the
+  // same expiration and disconnect rules as the anonymous queues.
+  const rooms = new Map();
+  function match(players, room) {
     let engine, timer, start, due, ticks = 0, done = false;
     const scores = players.map(() => 0);
     const four = players.length === 4;
@@ -156,6 +159,7 @@ export function createDuels({ module, game, now, observe }) {
     function finish(reason) {
       if (done) return;
       done = true;
+      if (room) rooms.delete(room);
       clearTimeout(timer);
       engine = null;
       const active = scores.filter((_, i) => !players[i].closed);
@@ -271,9 +275,16 @@ export function createDuels({ module, game, now, observe }) {
   return function join(options) {
     const { account, name, size = 2 } = options.duel ?? {};
     if (size !== 2 && size !== 4) throw new Error('Choose a two- or four-player match.');
-    const queue = queues[size];
     if (typeof account !== 'string' || !/^[1-9]\d{0,15}$/.test(account) || accounts.has(account))
       throw new Error('Deathmatch requires a signed-in account with no other match.');
+    let room = options.destination;
+    if (room === '/doom') room = undefined;
+    if (room != null) {
+      const target = typeof room === 'string' && /^\/doom\/match\/([a-z0-9][a-z0-9_-]{0,63})(\/four)?$/.exec(room);
+      if (!target || size !== (target[2] ? 4 : 2)) throw new Error('Invalid match destination.');
+      if (rooms.get(room) === null) throw new Error('Match already in progress.');
+    }
+    const queue = room ? (rooms.get(room) ?? []) : queues[size];
     const { promise, resolve } = Promise.withResolvers();
     const p = {
       name: String(name ?? '').replace(/[^\x20-\x7e]|\|/g, '').trim().slice(0, 16) || 'Caller',
@@ -300,11 +311,14 @@ export function createDuels({ module, game, now, observe }) {
     accounts.add(account);
     queue.push(p);
     if (queue.length === size) {
-      match(queue.splice(0));
+      if (room) rooms.set(room, null);
+      match(queue.splice(0), room);
     } else {
+      if (room) rooms.set(room, queue);
       p.leave = () => {
         const index = queue.indexOf(p);
         if (index !== -1) queue.splice(index, 1);
+        if (room && queue.length === 0) rooms.delete(room);
         refreshQueue(queue, size);
       };
       refreshQueue(queue, size);
