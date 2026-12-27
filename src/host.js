@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { TerminalSession } from '@lowtolerance/taf/session';
 import { runApp } from '@lowtolerance/taf/runtime';
+import { terminalDisplay } from './display.js';
 import { Keyboard, kittyDecoder, KEYS_ON, KEYS_OFF } from './keyboard.js';
 
 /** Saved games as files in a folder. Give each caller their own. */
@@ -37,17 +38,21 @@ export function linkFor(session, transport) {
 
 /** Run the app on a byte transport: stdio, Telnet or SSH. Resolves when the caller leaves. */
 export async function play(transport, app, services = {}) {
-  const { detect, linkBytesPerSecond, onClientReport, ...grants } = services;
+  const { detect, graphics = 'text', linkBytesPerSecond, onClientReport, ...grants } = services;
   // Reject invalid host options before negotiation consumes any input.
   if (linkBytesPerSecond !== undefined &&
       (transport.cells || !Number.isSafeInteger(linkBytesPerSecond) || linkBytesPerSecond < 1))
     throw RangeError('Expected a positive byte budget on a byte transport');
   if (onClientReport !== undefined && typeof onClientReport !== 'function')
     throw TypeError('Expected a client report callback');
+  if (!['text', 'auto', 'kitty', 'sixel'].includes(graphics))
+    throw RangeError('Expected text, auto, kitty or sixel graphics');
   const forced = services.colors === 16;
   if (detect === true && !forced && !transport.cells) {
     await detectClient(transport, { allow: {
       keyboard: true,
+      kittyGraphics: graphics === 'auto' || graphics === 'kitty',
+      sixel: graphics === 'auto' || graphics === 'sixel',
     } });
   }
   const keyboard = new Keyboard();
@@ -61,13 +66,15 @@ export async function play(transport, app, services = {}) {
     }) : undefined,
   });
   const link = linkFor(session, transport);
+  const video = !classic && terminalDisplay(session, transport, graphics);
   try {
     if (enhanced) {
       transport.setKeyboardReset?.(Buffer.from(KEYS_OFF + '\x1b[?1004l'));
       session.control(Buffer.from('\x1b[?1004h' + KEYS_ON));
     }
-    return await runApp(session, app, { keyboard, link, ...grants, ...(classic && { colors: 16 }) });
+    return await runApp(session, app, { keyboard, link, ...grants, ...(video && { display: video.display }), ...(classic && { colors: 16 }) });
   } finally {
+    if (video) video.close();
     link.detach();
     if (!session.closed && enhanced) {
       session.control(Buffer.from(KEYS_OFF + '\x1b[?1004l'));
@@ -79,6 +86,7 @@ export async function play(transport, app, services = {}) {
       try {
         await onClientReport(Object.freeze({
           terminal: clientDiagnostics(session, grants.audio),
+          ...(video && { gameGraphics: video.report() }),
           gameKeyboard: enhanced ? 'kitty' : transport.cells ? 'cells' : 'tap',
         }));
       } catch { /* Host observer failed after cleanup. */ }

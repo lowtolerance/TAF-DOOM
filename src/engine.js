@@ -101,6 +101,7 @@ export function memoryStorage(map = new Map()) {
 }
 
 export class Doom {
+  #active = new Set();
   #x; #module; #queue = []; #held = new Map(); #log = '';
   over = null; // why the game ended: 'quit', or an Error
   frames = [];
@@ -161,7 +162,10 @@ export class Doom {
   tick() {
     this.frames = [];
     this.#run(() => {
-      for (const [pressed, key] of this.#queue.splice(0)) this.#x.taf_key(pressed, key);
+      for (const [pressed, key] of this.#queue.splice(0)) {
+        this.#x.taf_key(pressed, key);
+        if (pressed) this.#active.add(key); else this.#active.delete(key);
+      }
       this.#x.taf_tick();
     });
     for (const [key, left] of this.#held) if (left <= 1) { this.#held.delete(key); this.#queue.push([0, key]); } else this.#held.set(key, left - 1);
@@ -172,6 +176,12 @@ export class Doom {
   /** Press a key and let go after some tics, for terminals that never report a release. */
   hold(key, tics = 2) { if (!this.#held.has(key)) this.#queue.push([1, key]); this.#held.set(key, tics); }
   letGo() { for (const key of this.#held.keys()) this.#queue.push([0, key]); this.#held.clear(); }
+  // Drop unapplied commands on interruption. Only release inputs the
+  // engine has already seen, including a release pending on the next tic.
+  cancelKeys() {
+    this.#queue = Array.from(this.#active, key => [0, key]);
+    this.#held.clear();
+  }
   holding(key) { return this.#held.has(key); }
   mouse(buttons, dx, dy = 0) { this.#run(() => this.#x.taf_mouse(buttons, dx, dy)); }
   /** text: hand menus and messages over as text. blocks: 10 keeps the status bar, 11 is full view. */

@@ -166,3 +166,31 @@ export function dim(screen, x, y, w, h, by = 0.35) {
     screen.set(i, j, ch, shade(fg), shade(bg));
   }
 }
+
+// TAF bitmap hosts and the browser share a single RGB565 conversion.
+// Doom reuses the palette object until it changes (e.g. on taking damage).
+export class Raster {
+  #palette;
+  #gamma;
+  #colors = new Uint16Array(256);
+  #frame;
+
+  convert({ pixels, palette }, width, height, gamma = 1) {
+    if (!this.#frame || this.#frame.width !== width || this.#frame.height !== height)
+      this.#frame = { width, height, pixels: new Uint16Array(width * height) };
+    const table = this.#colors;
+    if (palette !== this.#palette || gamma !== this.#gamma) {
+      const { raw } = palette;
+      const channel = (v, max) => Math.round(max * (v / 255) ** (1 / gamma));
+      for (let i = 0; i < table.length; i++) {
+        const p = i * 4;
+        table[i] = channel(raw[p + 2], 31) << 11 | channel(raw[p + 1], 63) << 5 | channel(raw[p], 31);
+      }
+      this.#palette = palette;
+      this.#gamma = gamma;
+    }
+    const dest = this.#frame.pixels;
+    for (let i = 0; i < dest.length; i++) dest[i] = table[pixels[i]];
+    return this.#frame;
+  }
+}

@@ -65,3 +65,32 @@ test('the pixel surface finds edges, and keeps cells that already look right', (
   assert.deepEqual(s.get(0, 0), { ch: '▌', fg: rgb(255, 0, 0), bg: rgb(0, 0, 0), at: 0 });
   assert.equal(p.draw(s, { ...pic, pixels: pixels.map(v => v * 2) }, at), 0);
 });
+
+test('the live engine presents pixel gameplay and returns to readable help and back', async () => {
+  const t = new MemoryTransport({ caps: makeCaps('modern', { kittyGraphics: true }) });
+  let images = 0, retired = 0, help = false, latest;
+  t.write = bytes => {
+    if (bytes.includes('\x1b_Ga=T')) images++;
+    if (bytes.includes('\x1b_Ga=d')) retired++;
+    if (bytes.includes('KEYS')) help = true;
+    return true;
+  };
+  const done = play(t, createDoom({ module: loadEngine(), ...loadGame(), args: ['-warp', '1', '1', '-nomonsters'] }),
+    { graphics: 'auto', stats: s => { latest = s; } });
+  async function until(check) {
+    const deadline = performance.now() + 6000;
+    while (!check() && performance.now() < deadline) await sleep(25);
+    assert.ok(check(), JSON.stringify({ images, retired, help, mode: latest?.mode, ticks: latest?.ticks }));
+  }
+  try {
+    await until(() => images > 0 && latest?.mode === 'pixels' && latest.ticks > 3);
+    const before = images;
+    t.send('\x1bOP');
+    await until(() => retired > 0 && help && latest.mode === 'text');
+    t.send(' ');
+    await until(() => images > before && latest.mode === 'pixels');
+    t.send('\x18');
+    assert.equal((await done).reason, 'left');
+    assert.ok(retired >= 2);
+  } finally { t.close(); await done.catch(() => {}); }
+});

@@ -9,9 +9,11 @@ export class Keyboard {
   #events = [];
   #held = new Set();
   #overflow = false;
+  #cancelled = 0;
+  generation = 0;
   real = false; // true once a release-aware source has spoken
   mouse = { dx: 0, buttons: 0, used: false };
-  event(name, down, repeat = false) {
+  event(name, down, repeat = false, ctrl = false) {
     if (typeof name !== 'string' || !name || name.length > 64 || typeof down !== 'boolean') return;
     this.real = true;
     if (repeat || this.#overflow) return;
@@ -22,12 +24,34 @@ export class Keyboard {
       this.#events.length = 0;
       return;
     }
-    this.#events.push({ name, down });
+    this.#events.push({ name, down, ...(ctrl && { ctrl: true }) });
   }
-  move(dx) { this.mouse.dx += dx; this.mouse.used = true; }
+  // Keep the raw edge history for observers. Gameplay ignores anything
+  // received before the latest focus loss, even in the same input packet.
+  blur() {
+    this.generation++;
+    this.#cancelled = this.#events.length;
+  }
+  // Cancel unapplied commands and any actions the player has already latched.
+  reset() {
+    this.generation++;
+    this.#overflow = false;
+    this.#cancelled = 0;
+    this.#events = Array.from(this.#held, name => ({ name, down: false }));
+    this.#held.clear();
+    this.mouse.dx = this.mouse.buttons = 0;
+  }
+  move(dx) {
+    if (!Number.isFinite(dx)) return;
+    this.mouse.dx = Math.max(-4096, Math.min(4096, this.mouse.dx + dx));
+    this.mouse.used = true;
+  }
   buttons(bits) { this.mouse.buttons = bits; this.mouse.used = true; }
-  take() {
+  take(activeOnly = false) {
+    const cancelled = this.#cancelled;
+    this.#cancelled = 0;
     if (this.#overflow) {
+      this.generation++;
       this.#overflow = false;
       this.mouse.dx = this.mouse.buttons = 0;
       const releases = Array.from(this.#held, name => ({ name, down: false }));
@@ -46,14 +70,14 @@ export class Keyboard {
       }
     }
     this.#held = held;
-    return events;
+    return activeOnly && cancelled ? events.slice(cancelled) : events;
   }
 }
 
 const CODES = { 27: 'escape', 13: 'enter', 9: 'tab', 127: 'backspace', 57441: 'shift', 57447: 'shift', 57442: 'ctrl', 57448: 'ctrl', 57443: 'alt', 57449: 'alt', 57414: 'enter',
   57417: 'left', 57418: 'right', 57419: 'up', 57420: 'down' };
-const FINAL = { A: 'up', B: 'down', C: 'right', D: 'left', H: 'home', F: 'end', P: 'f1', Q: 'f2', S: 'f4' };
-const TILDE = { 2: 'insert', 3: 'delete', 5: 'pageup', 6: 'pagedown', 13: 'f3', 15: 'f5', 17: 'f6', 18: 'f7', 19: 'f8', 20: 'f9', 21: 'f10', 23: 'f11', 24: 'f12' };
+const FINAL = { A: 'up', B: 'down', C: 'right', D: 'left', H: 'home', F: 'end', P: 'f1', Q: 'f2', R: 'f3', S: 'f4' };
+const TILDE = { 11: 'f1', 12: 'f2', 2: 'insert', 3: 'delete', 5: 'pageup', 6: 'pagedown', 13: 'f3', 15: 'f5', 17: 'f6', 18: 'f7', 19: 'f8', 20: 'f9', 21: 'f10', 23: 'f11', 24: 'f12' };
 
 /** Ask for key releases, on every key. Terminals without the protocol ignore this. */
 export const KEYS_ON = '\x1b[>11u', KEYS_OFF = '\x1b[<u';
@@ -68,6 +92,7 @@ export function kittyDecoder(keyboard, { interrupt, confirmed = false } = {}) {
     function release() {
       for (const name of down) keyboard.event(name,false);
       down.clear();
+      keyboard.blur();
     }
     function clear() {
       if (timeout !== undefined) clock.clearTimeout(timeout);
@@ -79,8 +104,10 @@ export function kittyDecoder(keyboard, { interrupt, confirmed = false } = {}) {
       const name = final === 'u' ? CODES[n] ?? (n >= 32 && n < 127 ? String.fromCharCode(n) : null) : final === '~' ? TILDE[n] : FINAL[final];
       if (!name) return;
       if (name === 'c' && mod - 1 & 4 && kind !== '3') return interrupt?.();
-      if (name === 'x' && mod - 1 & 4) { if (kind !== '3') emit({ name: 'x', ctrl: true }); return; }
-      if (name === 'b' && mod - 1 & 4) { if (kind !== '3') emit({ name: 'b', ctrl: true }); return; }
+      if ((name === 'x' || name === 'b') && (mod - 1 & 4) && kind !== '3') {
+        if (kind === '1') emit({ name, ctrl: true });
+        return;
+      }
       if (kind === '3') down.delete(name);
       else if (kind === '1') down.add(name);
       keyboard.event(name, kind !== '3', kind === '2');
