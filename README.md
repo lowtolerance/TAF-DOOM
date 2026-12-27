@@ -96,3 +96,9 @@ Known limits: no multiplayer. Telnet callers play in silence. A bulletin board's
 ## License
 
 GPL-2.0-or-later, because the engine is. That covers this whole project, including `src/pixels.js`. The engine is id Software's Doom by way of Chocolate Doom and [doomgeneric](https://github.com/ozkl/doomgeneric) (commit e257a09). Changes made here: raised limits, time and files handed to the host, menus and messages handed over as text, music handed to the host. Freedoom is a separate download under a BSD license.
+
+### TAF 1.6 client controls
+
+Local and Telnet sessions support `--bytes-per-second 64000` for a per-caller
+soft output budget and `--diagnostics` for an opt-in end-of-session report.
+See [client adoption](W10.9.md) for host options and the IPC boundary.

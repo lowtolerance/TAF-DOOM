@@ -18,6 +18,8 @@ const usage = `Usage: taf-doom [game.wad] [options]
   --warp <level>    start on a level: "1 1" for E1M1, "7" for MAP07
   --skill <1-5>     how hard, with --warp
   --blocks <kind>   half, quadrant (default) or sextant (sharpest, if your font has it)
+  --bytes-per-second <n> soft per-caller terminal output budget
+  --diagnostics     print the terminal session report on stderr after exit
   --detect          negotiate key releases before gameplay
   --ansi            classic BBS terminal: 16 colors and CP437 blocks
   --no-sound        play without sound
@@ -27,15 +29,26 @@ const usage = `Usage: taf-doom [game.wad] [options]
   --web [port]      play in the browser (default port 3666)`;
 let parsed;
 try {
-  parsed = parseArgs({ allowPositionals: true, options: { detect: { type: 'boolean' }, warp: { type: 'string' }, skill: { type: 'string' }, blocks: { type: 'string', default: 'quadrant' }, ansi: { type: 'boolean' }, 'no-sound': { type: 'boolean' },
+  parsed = parseArgs({ allowPositionals: true, options: { 'bytes-per-second': { type: 'string' }, diagnostics: { type: 'boolean' }, detect: { type: 'boolean' }, warp: { type: 'string' }, skill: { type: 'string' }, blocks: { type: 'string', default: 'quadrant' }, ansi: { type: 'boolean' }, 'no-sound': { type: 'boolean' },
     saves: { type: 'string', default: 'saves' }, telnet: { type: 'boolean' }, web: { type: 'boolean' }, host: { type: 'string', default: '127.0.0.1' }, help: { type: 'boolean', short: 'h' } } });
 } catch (error) { console.error(`${error.message}\n\n${usage}`); process.exit(2); }
 const { values: flags, positionals } = parsed;
 if (flags.help) { console.log(usage); process.exit(); }
+const rate = flags['bytes-per-second'];
+if (rate !== undefined && (!/^[1-9]\d*$/.test(rate) || !Number.isSafeInteger(Number(rate)))) {
+  console.error('--bytes-per-second takes a positive integer.'); process.exit(2);
+}
+if (flags.web && (rate !== undefined || flags.diagnostics)) {
+  console.error('Terminal budgets and diagnostics apply to local and Telnet sessions.'); process.exit(2);
+}
+const terminalOptions = {
+  ...(rate !== undefined && { linkBytesPerSecond: Number(rate) }),
+  ...(flags.diagnostics && { onClientReport: report => console.error(JSON.stringify(report)) }),
+};
 if (!BLOCKS.includes(flags.blocks)) { console.error(`--blocks takes ${BLOCKS.join(', ')}.`); process.exit(2); }
 const port = Number(positionals.find(p => /^\d+$/.test(p))) || (flags.web ? 3666 : 2323), path = positionals.find(p => !/^\d+$/.test(p));
 const args = [...(flags.warp ? ['-warp', ...flags.warp.split(/[\s,]+/)] : []), ...(flags.skill ? ['-skill', flags.skill] : [])];
-const services = { detect: flags.detect, blocks: flags.blocks, ...(flags.ansi && { colors: 16 }) };
+const services = { ...terminalOptions, detect: flags.detect, blocks: flags.blocks, ...(flags.ansi && { colors: 16 }) };
 
 try {
   if (flags.web) await (await import('./web.js')).serve({ port, host: flags.host, path });

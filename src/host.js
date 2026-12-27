@@ -1,4 +1,4 @@
-import { detectClient } from '@lowtolerance/taf/term/client';
+import { clientDiagnostics, detectClient } from '@lowtolerance/taf/term/client';
 // Glue between a terminal connection and the app, for hosts that own the transport.
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -20,9 +20,15 @@ export function folderStorage(dir) {
 export function linkFor(session, transport) {
   const write = transport.write, link = {
     busy: false, bytes: 0,
-    probe() { session.control(Buffer.from('\x1b[5n')); }, // every terminal answers "ESC [ 0 n"
   };
-  transport.write = function (bytes) { link.bytes += bytes.length; const ok = write.call(this, bytes); link.busy = ok === false; return ok; };
+  // Only direct byte sessions can answer terminal status requests.
+  if (!transport.cells) link.probe = () => session.control(Buffer.from('\x1b[5n'));
+  transport.write = function (payload) {
+    link.bytes += payload.byteLength ?? 0;
+    const ok = write.call(this, payload);
+    link.busy = ok === false;
+    return ok;
+  };
   const resume = () => { link.busy = false; };
   transport.on('drain', resume);
   link.detach = () => { transport.off('drain', resume); transport.write = write; };
@@ -31,7 +37,13 @@ export function linkFor(session, transport) {
 
 /** Run the app on a byte transport: stdio, Telnet or SSH. Resolves when the caller leaves. */
 export async function play(transport, app, services = {}) {
-  const { detect, ...grants } = services;
+  const { detect, linkBytesPerSecond, onClientReport, ...grants } = services;
+  // Reject invalid host options before negotiation consumes any input.
+  if (linkBytesPerSecond !== undefined &&
+      (transport.cells || !Number.isSafeInteger(linkBytesPerSecond) || linkBytesPerSecond < 1))
+    throw RangeError('Expected a positive byte budget on a byte transport');
+  if (onClientReport !== undefined && typeof onClientReport !== 'function')
+    throw TypeError('Expected a client report callback');
   const forced = services.colors === 16;
   if (detect === true && !forced && !transport.cells) {
     await detectClient(transport, { allow: {
@@ -39,11 +51,11 @@ export async function play(transport, app, services = {}) {
     } });
   }
   const keyboard = new Keyboard();
-  const { caps } = transport;
+  const { caps = {} } = transport;
   const classic = forced || caps.encoding === 'cp437' || caps.color === 16;
   const enhanced = !forced && caps.encoding === 'utf8' && !transport.cells && caps.kittyKeyboard === true;
   const session = new TerminalSession(transport, {
-    mouse: false,
+    mouse: false, linkBytesPerSecond, diagnostics: !!onClientReport,
     createDecoder: enhanced ? kittyDecoder(keyboard, {
       confirmed: true, interrupt: () => transport.kind === 'stdio' && transport.close(),
     }) : undefined,
@@ -60,6 +72,16 @@ export async function play(transport, app, services = {}) {
     if (!session.closed && enhanced) {
       session.control(Buffer.from(KEYS_OFF + '\x1b[?1004l'));
       if (!link.busy) transport.setKeyboardReset?.(undefined);
+    }
+    // Never expose the host session, raw input or remote endpoint to the app.
+    // Reporting is optional and cannot replace a game's result or error.
+    if (onClientReport) {
+      try {
+        await onClientReport(Object.freeze({
+          terminal: clientDiagnostics(session, grants.audio),
+          gameKeyboard: enhanced ? 'kitty' : transport.cells ? 'cells' : 'tap',
+        }));
+      } catch { /* Host observer failed after cleanup. */ }
     }
   }
 }
