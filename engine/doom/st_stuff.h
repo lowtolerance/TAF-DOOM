@@ -41,6 +41,7 @@ boolean ST_Responder (event_t* ev);
 
 // Called by main loop.
 void ST_Ticker (void);
+void ST_SetPlayerPalette(int player);
 
 // Called by main loop.
 void ST_Drawer (boolean fullscreen, boolean refresh);

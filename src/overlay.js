@@ -247,3 +247,32 @@ export function paintOverlay(bitmap, { lines, pixels }, st, { help, game, bar, c
   if (st.paused) g.card('PAUSED', 146, 52, 'P RESUME');
   return g.ok;
 }
+
+// The native deathmatch renderer supplies only the view. Keep the centre
+// clear and the score visible even when the board is reducing colour depth.
+export function paintDuel({ pixels }, { opponent, state, time, limit, countdown, flash }) {
+  const g = new Paint(pixels);
+  const { frags, rivalFrags, health, armor, ammo, dead, hurt } = state;
+  const score = 'YOU ' + frags + '  /  ' + opponent + ' ' + rivalFrags;
+  g.box(0, 0, W, 13, dark);
+  g.box(0, 0, 3, 13, teal);
+  g.label(8, 3, score, text);
+  g.label(230, 3, 'TO ' + limit, amber);
+  g.label(W - width(time) - 6, 3, time, pale);
+  g.box(0, H - 15, W, 15, dark);
+  g.box(0, H - 15, W, 1, hurt || dead ? red : rule);
+  g.label(7, H - 11, 'HP ' + Math.max(0, health), health < 30 ? red : teal);
+  g.label(61, H - 11, 'ARM ' + armor, pale);
+  g.label(123, H - 11, 'AMMO ' + (ammo < 0 ? '-' : ammo), amber);
+  g.label(261, H - 11, 'ESC EXIT', pale);
+  if (hurt && !dead) {
+    g.box(0, 13, 2, H - 28, red);
+    g.box(W - 2, 13, 2, H - 28, red);
+  }
+  const msg = countdown ? 'READY  ' + countdown : dead ? 'E TO RESPAWN' : flash;
+  if (msg) {
+    const y = countdown ? 76 : 32, scale = countdown ? 2 : 1, w = width(msg) * scale;
+    g.box((W - w >> 1) - 6, y - 4, w + 12, 7 * scale + 8, dark);
+    g.label(W - w >> 1, y, msg, dead ? red : teal, scale);
+  }
+}

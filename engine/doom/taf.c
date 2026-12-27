@@ -14,6 +14,7 @@
 #include "d_items.h"
 #include "d_main.h"
 #include "d_player.h"
+#include "g_game.h"
 #include "i_sound.h"
 #include "sounds.h"
 #include "i_video.h"
@@ -22,6 +23,7 @@
 #include "p_local.h"
 #include "r_local.h"
 #include "r_main.h"
+#include "st_stuff.h"
 #include "v_video.h"
 #include "w_file.h"
 #include "w_wad.h"
@@ -183,7 +185,35 @@ EXPORT(taf_start) void taf_start(void)
     joybspeed = 29;
 }
 
-EXPORT(taf_tick) void taf_tick(void) { taf_clock++; doomgeneric_Tick(); }
+boolean taf_duel;
+
+EXPORT(taf_tick) void taf_tick(void)
+{
+    if (taf_duel) return;
+    taf_clock++;
+    doomgeneric_Tick();
+}
+
+// A single pair of commands advances both players exactly once. Render
+// requests below can be dropped, reordered or repeated independently.
+EXPORT(taf_duel_tick) int taf_duel_tick(unsigned int first, unsigned int second)
+{
+    if (!taf_duel || gamestate != GS_LEVEL) return 0;
+    taf_clock++;
+    G_DuelTick(first, second);
+    return gamestate == GS_LEVEL;
+}
+
+EXPORT(taf_duel_render) void taf_duel_render(unsigned int player)
+{
+    if (!taf_duel || player >= 2 || gamestate != GS_LEVEL) return;
+    ST_SetPlayerPalette(player);
+    // Neither a map with missing textures nor a translucent effect should
+    // expose any pixels left over from the other seat's previous view.
+    memset(I_VideoBuffer, 0, SCREENWIDTH * SCREENHEIGHT);
+    R_RenderPlayerView(&players[player]);
+    I_FinishUpdate();
+}
 
 // Use text for menus and messages, and show the view this large (10: with the status bar, 11: full).
 EXPORT(taf_display) void taf_display(int text, int blocks)
@@ -197,10 +227,8 @@ extern int cnt_kills[], cnt_items[], cnt_secret[], cnt_time, cnt_par;
 extern int saveStringEnter;
 extern int WI_State(void);
 
-EXPORT(taf_state) int *taf_state(void)
+static int *read_state(int *out, player_t *p)
 {
-    static int out[48];
-    player_t *p = &players[consoleplayer];
     int i = 0, k, ammo = weaponinfo[p->readyweapon].ammo;
     out[i++] = gamestate;           out[i++] = menuactive;
     out[i++] = paused;              out[i++] = automapactive;
@@ -225,5 +253,24 @@ EXPORT(taf_state) int *taf_state(void)
     out[i++] = gamemode == commercial;
     out[i++] = WI_State();
     if (p->mo) { out[i++] = p->mo->x >> FRACBITS; out[i++] = p->mo->y >> FRACBITS; out[i++] = p->mo->angle >> 24; }
+    return out;
+}
+
+EXPORT(taf_state) int *taf_state(void)
+{
+    static int out[48];
+    return read_state(out, &players[consoleplayer]);
+}
+
+EXPORT(taf_duel_state) int *taf_duel_state(unsigned int player)
+{
+    static int states[2][48];
+    if (!taf_duel || player >= 2) return NULL;
+    const int other = 1 - player;
+    int *out = read_state(states[player], &players[player]);
+    out[44] = players[player].frags[other] - players[player].frags[player];
+    out[45] = players[other].frags[player] - players[other].frags[other];
+    out[46] = leveltime;
+    out[47] = players[player].playerstate;
     return out;
 }

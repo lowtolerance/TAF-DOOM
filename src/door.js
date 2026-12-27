@@ -1,9 +1,10 @@
 // Doom as a door for a bulletin board. The board starts this file as a child process and talks to it
-// over IPC. One process serves every caller, so they share one copy of the game file, and nothing
-// that happens here can slow down or stop the board.
+// over IPC. One process serves every caller. Solo games get private worlds;
+// two signed-in callers opting into deathmatch share one world.
 //
 // From the board, each with the caller's id:
 //   { t: 'open', id, cols, rows, saves, display?, rgb565?, maxFPS?, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
+//   open.duel = { account, name } from the board instead of saves for a deathmatch
 //   { t: 'textOnly' | 'rgb565', id }    suspend/restore an initial pixel grant
 //   { t: 'key', id, key }                a TAF key event, from a terminal that reports presses only
 //   { t: 'press', id, name, down, repeat?, ctrl? } a key going down or up, where the terminal can tell
@@ -15,7 +16,7 @@
 //   { t: 'heard', id }                   the caller's terminal answered a probe
 //   { t: 'close', id }
 // To the board:
-//   { t: 'ready' }
+//   { t: 'ready', duel: true }
 //   { t: 'frame', id, cols, rows, ch, fg, bg, at }   ch holds code points, 0 for the rest of a wide one
 //   { t: 'rgb565', id, cols, rows, width, height, pixels }   one packed Uint16Array, same shown receipt
 //   { t: 'probe', id }                   ask the terminal to answer once it has drawn everything so far
@@ -38,6 +39,7 @@ import { createDoom } from './player.js';
 import { loadEngine, loadGame } from './game.js';
 import { folderStorage } from './host.js';
 import { Keyboard } from './keyboard.js';
+import { createDuels } from './duel.js';
 
 const PAUSE_AFTER = 700;
 
@@ -93,8 +95,9 @@ function setBudget(link, { maxFPS, display }) {
 }
 
 /** One door process, with a separate TAF session and presentation clock per caller. */
-export function createDoorServer({ module, game, send, createApp = createDoom, now = () => performance.now() }) {
+export function createDoorServer({ module, game, send, createApp = createDoom, now = () => performance.now(), observeDuel }) {
   const callers = new Map();
+  const join = createDuels({ module, game, now, observe: observeDuel });
   let songs;
   const lookupSong = lump => (songs ??= doomSongs(game.wad))(lump);
 
@@ -112,7 +115,7 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
     const link = { maxFPS: TICS, busy: false, paused: false, heard: 0, probe: () => send({ t: 'probe', id }) };
     setBudget(link, request);
     transport.reducedMotion = link.reducedMotion === true;
-    let pauseAt, lost = 0;
+    let pauseAt, lost = 0, duel;
     // Both formats share one slot and the same interruption clock. The board
     // owns protocol selection, terminal cleanup and every wire write.
     function submit(message) {
@@ -145,6 +148,7 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
       if (!link.paused) {
         link.paused = true;
         keyboard.reset();
+        duel?.cancel();
         music?.hold(true);
       }
       return pauseAt - lost;
@@ -163,20 +167,28 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
           music?.hold(false);
         }
         link.busy = false;
+        duel?.ack();
       } else if (t === 'heard') link.heard++;
-      else if (t === 'close') transport.close();
+      else if (t === 'close') { duel?.close('closed'); transport.close(); }
       else if (t === 'textOnly' || t === 'rgb565') enabled = granted && t === 'rgb565';
       else if (t === 'link') setBudget(link, message);
       else if (t === 'resize') {
         setBudget(link, message);
         keyboard.reset();
         transport.resize(message.cols, message.rows);
-      } else if (t === 'cancel') keyboard.reset();
+        duel?.cancel();
+        duel?.refresh();
+      } else if (t === 'cancel') { keyboard.reset(); duel?.cancel(); }
       else if (t === 'press' || t === 'key') {
         clock();
         // Ignore gameplay during an interruption, but always let a caller leave.
         const input = t === 'press' ? message : key;
         const name = input?.name === 'char' ? input.ch : input?.name;
+        if (duel) {
+          if (t === 'key' || typeof message.down === 'boolean' && !message.repeat)
+            duel.key(name, t === 'press' ? message.down : undefined, input?.ctrl === true);
+          return;
+        }
         if (link.paused && name !== 'f12' && !(input?.ctrl === true && name === 'x')) return;
         if (t === 'press') keyboard.event(name, message.down, message.repeat === true, message.ctrl === true);
         else transport.send(key);
@@ -185,10 +197,15 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
     callers.set(id, receive);
     let end;
     try {
-      const services = { keyboard, link, blocks, ...(video && { display: video }),
-        ...(classic && { colors: 16 }), ...(sound && { sound: soundFor(id, music, send) }) };
-      const app = createApp({ module, ...game, storage: folderStorage(saves), clock });
-      end = await runApp(new TerminalSession(transport), app, services);
+      if (request.duel !== undefined) {
+        duel = join({ duel: request.duel, transport, video, classic, blocks, link, sampleClock: clock });
+        end = await duel.promise;
+      } else {
+        const services = { keyboard, link, blocks, ...(video && { display: video }),
+          ...(classic && { colors: 16 }), ...(sound && { sound: soundFor(id, music, send) }) };
+        const app = createApp({ module, ...game, storage: folderStorage(saves), clock });
+        end = await runApp(new TerminalSession(transport), app, services);
+      }
     } catch (error) {
       end = error instanceof Disconnected ? { reason: 'closed' } : { reason: 'error', error };
     } finally {
@@ -211,5 +228,5 @@ if (process.send && import.meta.main !== false) {
   const module = loadEngine(), game = loadGame(process.env.DOOM_WAD || undefined);
   process.on('message', createDoorServer({ module, game, send }));
   process.on('disconnect', () => process.exit()); // the board is gone
-  send({ t: 'ready' });
+  send({ t: 'ready', duel: true });
 }

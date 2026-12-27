@@ -37,6 +37,7 @@
 #include "deh_main.h"
 
 #include "d_loop.h"
+#include "taf.h"
 
 ticcmd_t *netcmds;
 
@@ -250,6 +251,17 @@ void D_CheckNetGame (void)
 
     SaveGameSettings(&settings);
     D_StartNetGame(&settings, NULL);
+
+    // Use Doom's multiplayer rules and spawn logic without remote peers.
+    // singletics keeps renderer NetUpdate calls from sampling input.
+    if (M_CheckParm("-tafduel"))
+    {
+        taf_duel = netgame = singletics = autostart = true;
+        settings.num_players = 2;
+        settings.deathmatch = 1;
+        settings.nomonsters = true;
+        settings.loadgame = -1;
+    }
     LoadGameSettings(&settings);
 
     DEH_printf("startskill %i  deathmatch: %i  startmap: %i  startepisode: %i\n",

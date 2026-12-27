@@ -187,8 +187,32 @@ export class Doom {
   /** text: hand menus and messages over as text. blocks: 10 keeps the status bar, 11 is full view. */
   display(text, blocks) { this.#run(() => this.#x.taf_display(text ? 1 : 0, blocks)); }
 
-  get state() {
-    const s = new Int32Array(this.#x.memory.buffer, this.#x.taf_state(), 48);
+  get state() { return this.#readState(this.#x.taf_state()); }
+
+  // Host-only deathmatch entry points. Both command words enter the same
+  // world before it advances. Drawing a camera never advances the clock.
+  duelTick(first, second) {
+    let active;
+    this.#run(() => { active = !!this.#x.taf_duel_tick(first, second); });
+    if (this.over) throw this.over;
+    return active;
+  }
+  duelView(seat) {
+    if (seat !== 0 && seat !== 1) throw new RangeError('Invalid deathmatch seat');
+    this.frames = [];
+    this.#run(() => this.#x.taf_duel_render(seat));
+    if (this.over) throw this.over;
+    return this.frames.at(-1);
+  }
+  duelState(seat) {
+    if (this.over) throw this.over;
+    if (seat !== 0 && seat !== 1) throw new RangeError('Invalid deathmatch seat');
+    const pointer = this.#x.taf_duel_state(seat);
+    if (!pointer) throw new Error('Deathmatch was not initialized');
+    return this.#readState(pointer, true);
+  }
+  #readState(pointer, duel = false) {
+    const s = new Int32Array(this.#x.memory.buffer, pointer, 48);
     let i = 0;
     const n = () => s[i++], list = count => Array.from({ length: count }, n);
     const o = {
@@ -200,6 +224,7 @@ export class Doom {
     o.supply = [0, 1, 2, 3].map(k => [ammo[2 * k], ammo[2 * k + 1]]);
     [o.percentKills, o.percentItems, o.percentSecrets, o.time, o.par] = list(5);
     o.typing = !!n(); o.commercial = !!n(); o.tally = n() === 0; o.x = n(); o.y = n(); o.angle = n();
+    if (duel) { o.frags = s[44]; o.rivalFrags = s[45]; o.tic = s[46]; }
     return o;
   }
   get log() { return this.#log; }

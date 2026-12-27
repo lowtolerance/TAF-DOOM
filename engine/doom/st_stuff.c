@@ -934,20 +934,21 @@ void ST_Ticker (void)
 
 static int st_palette = 0;
 
-void ST_doPaletteStuff(void)
+void ST_SetPlayerPalette(int player)
 {
+    const player_t *p = &players[player];
 
     int		palette;
     byte*	pal;
     int		cnt;
     int		bzc;
 
-    cnt = plyr->damagecount;
+    cnt = p->damagecount;
 
-    if (plyr->powers[pw_strength])
+    if (p->powers[pw_strength])
     {
 	// slowly fade the berzerk out
-  	bzc = 12 - (plyr->powers[pw_strength]>>6);
+        bzc = 12 - (p->powers[pw_strength]>>6);
 
 	if (bzc > cnt)
 	    cnt = bzc;
@@ -963,9 +964,9 @@ void ST_doPaletteStuff(void)
 	palette += STARTREDPALS;
     }
 
-    else if (plyr->bonuscount)
+    else if (p->bonuscount)
     {
-	palette = (plyr->bonuscount+7)>>3;
+	palette = (p->bonuscount+7)>>3;
 
 	if (palette >= NUMBONUSPALS)
 	    palette = NUMBONUSPALS-1;
@@ -973,8 +974,8 @@ void ST_doPaletteStuff(void)
 	palette += STARTBONUSPALS;
     }
 
-    else if ( plyr->powers[pw_ironfeet] > 4*32
-	      || plyr->powers[pw_ironfeet]&8)
+    else if ( p->powers[pw_ironfeet] > 4*32
+	      || p->powers[pw_ironfeet]&8)
 	palette = RADIATIONPAL;
     else
 	palette = 0;
@@ -1060,7 +1061,7 @@ void ST_Drawer (boolean fullscreen, boolean refresh)
     st_firsttime = st_firsttime || refresh;
 
     // Do red-/gold-shifts from damage/items
-    ST_doPaletteStuff();
+    ST_SetPlayerPalette(consoleplayer);
 
     // If just after ST_Start(), refresh all
     if (st_firsttime) ST_doRefresh();
