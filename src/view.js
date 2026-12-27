@@ -20,6 +20,16 @@ function describe({ state, help, menu }) {
 export function playView(ui, player) {
   const screen = new Screen(ui.cols, ui.rows), held = new Set();
   let painted = 0;
+  // TAF clears action holds on blur without synthesizing releases.
+  // Reconcile before accepting fresh input as well as on idle ticks, or a
+  // command arriving just after focus returns gets erased by the next tick.
+  function reconcile(ctx, pressed) {
+    for (const name of held) if (name === pressed || !ctx.actions.held(name)) {
+      held.clear();
+      player.cancel();
+      break;
+    }
+  }
   function input(name, down, ctrl, ctx) {
     if (player.key(name, down, ctrl) === 'left') ctx.exit({ reason: 'left' });
   }
@@ -32,21 +42,20 @@ export function playView(ui, player) {
     actions, coalesceFrames: true,
     onAction({ name, phase }, ctx) {
       const binding = bindings[Number(name.slice(3))];
-      if (phase === 'press') held.add(name);
       if (phase === 'release') held.delete(name);
+      reconcile(ctx, phase === 'press' ? name : undefined);
+      if (phase === 'press') held.add(name);
       input(binding === 'space' ? ' ' : binding, phase === 'tap' ? undefined : phase === 'press', false, ctx);
     },
-    onKey({ key }, ctx) { input(key.name === 'char' ? key.ch : key.name, undefined, key.ctrl, ctx); },
+    onKey({ key }, ctx) {
+      reconcile(ctx);
+      input(key.name === 'char' ? key.ch : key.name, undefined, key.ctrl, ctx);
+    },
     onResize() { held.clear(); player.resize(); },
     simulation: {
       tickRate: TICS, maxFPS: TICS, maxSteps: 8,
       update(dt, tick, commands, ctx) {
-        // TAF cancels action holds on blur without synthesizing releases.
-        for (const name of held) if (!ctx.actions.held(name)) {
-          held.clear();
-          player.cancel();
-          break;
-        }
+        reconcile(ctx);
         const end = player.step();
         if (end) ctx.exit(end);
       },

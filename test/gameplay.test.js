@@ -154,6 +154,7 @@ test('embedded TAF view uses action revisions and clears holds on focus loss', {
   const t = new MemoryTransport({ cells: true, capacity: 128 });
   const session = new TerminalSession(t, { keyPhases: true });
   const e = fixture();
+  e.cancelKeys = () => e.held.clear();
   const done = runApp(session, ui => playView(ui, createPlayer(ui, e)));
   async function waitFor(predicate) {
     for (let i = 0; i < 100 && !predicate(); i++) await Promise.race([sleep(10), done]);
@@ -165,7 +166,12 @@ test('embedded TAF view uses action revisions and clears holds on focus loss', {
     t.send({ name: 'char', ch: 'w', phase: 'press', actionRevision });
     await waitFor(() => e.snapshots.some(s => s.includes(KEY.up)));
     t.send({ name: 'cancel', phase: 'cancel', actionRevision });
-    await waitFor(() => !e.held.has(KEY.up));
+    t.send({ name: 'escape' });
+    await waitFor(() => e.snapshots.some(keys => keys.includes(KEY.escape) && !keys.includes(KEY.up)));
+    t.send({ name: 'char', ch: 'a', phase: 'press', actionRevision });
+    await waitFor(() => e.held.has(KEY.strafeLeft));
+    t.send({ name: 'cancel', phase: 'cancel', actionRevision });
+    await waitFor(() => !e.held.has(KEY.strafeLeft));
     t.resize(44, 16);
     t.send({ name: 'f12' });
     assert.deepEqual(await done, { reason: 'left' });
