@@ -3,7 +3,7 @@
 // that happens here can slow down or stop the board.
 //
 // From the board, each with the caller's id:
-//   { t: 'open', id, cols, rows, saves, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
+//   { t: 'open', id, cols, rows, saves, maxFPS?, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
 //   { t: 'key', id, key }                a TAF key event, from a terminal that reports presses only
 //   { t: 'press', id, name, down }       a key going down or up, where the terminal can tell
 //   { t: 'resize', id, cols, rows }
@@ -78,10 +78,10 @@ function soundFor(id, music) {
   };
 }
 
-async function open({ id, cols, rows, saves, colors, blocks, sound, music: wanted }) {
+async function open({ id, cols, rows, saves, maxFPS, colors, blocks, sound, music: wanted }) {
   if (callers.has(id)) return;
   const transport = new MemoryTransport({ cols, rows, cells: true }), keyboard = new Keyboard();
-  const link = { busy: false, heard: 0, since: 0, probe: () => send({ t: 'probe', id }) };
+  const link = { maxFPS: Number.isInteger(maxFPS) && maxFPS >= 1 && maxFPS <= 60 ? maxFPS : undefined, busy: false, heard: 0, since: 0, probe: () => send({ t: 'probe', id }) };
   transport.write = grid => {
     const ch = Uint32Array.from(grid.ch, c => c ? c.codePointAt(0) : 0);
     link.busy = true; link.since = performance.now();
@@ -115,6 +115,7 @@ process.on('message', message => {
   if (message.t === 'key') transport.send(message.key);
   else if (message.t === 'press') keyboard.event(message.name, message.down);
   else if (message.t === 'resize') transport.resize(message.cols, message.rows);
+  else if (message.t === 'link' && Number.isInteger(message.maxFPS) && message.maxFPS >= 1 && message.maxFPS <= 60) link.maxFPS = message.maxFPS;
   else if (message.t === 'shown') link.busy = false;
   else if (message.t === 'heard') link.heard++;
   else if (message.t === 'close') transport.close();
