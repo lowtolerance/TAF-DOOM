@@ -849,9 +849,9 @@ boolean G_Responder (event_t* ev)
  
  
 //
-// A duel receives one held-button mask per seat per tic. These are actions,
+// Matches receive one held-button mask per seat per tic. These are actions,
 // never raw key events or special commands (save, pause, menus, cheats).
-void G_DuelTick(unsigned int first, unsigned int second)
+void G_DuelTick(const unsigned int inputs[MAXPLAYERS])
 {
     enum {
         FORWARD = 1, BACKWARD = 2, TURN_LEFT = 4, TURN_RIGHT = 8,
@@ -859,11 +859,11 @@ void G_DuelTick(unsigned int first, unsigned int second)
         WEAPON_SHIFT = 8
     };
     static ticcmd_t commands[MAXPLAYERS];
-    static int held[2];
-    const unsigned int inputs[2] = {first, second};
+    static int held[MAXPLAYERS];
 
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < taf_seats; i++)
     {
+        if (!playeringame[i]) continue;
         const unsigned int mask = inputs[i];
         const int turn = !!(mask & TURN_LEFT) - !!(mask & TURN_RIGHT);
         const int weapon = (mask >> WEAPON_SHIFT) & 7;
@@ -1278,6 +1278,25 @@ void G_DeathMatchSpawnPlayer (int playernum)
 	} 
     } 
  
+    if (taf_seats == 4)
+    {
+        // Random sampling can miss a free spot. A four-seat map may not
+        // have the co-op starts used by the vanilla fallback below.
+        for (i = 0; i < selections; i++)
+        {
+            if (!G_CheckSpot(playernum, &deathmatchstarts[i])) continue;
+            deathmatchstarts[i].type = playernum + 1;
+            P_SpawnPlayer(&deathmatchstarts[i]);
+            return;
+        }
+        if (!players[playernum].mo)
+            I_Error("Four distinct deathmatch spots required");
+        // All starts are temporarily occupied. Stay dead so use can retry.
+        players[playernum].playerstate = PST_DEAD;
+        players[playernum].mo->player = &players[playernum];
+        return;
+    }
+
     // no good spot, so the player will probably get stuck 
     P_SpawnPlayer (&playerstarts[playernum]); 
 } 
@@ -1365,7 +1384,7 @@ extern char*	pagename;
  
 void G_ExitLevel (void) 
 { 
-    if (taf_duel) return;
+    if (taf_seats) return;
     secretexit = false; 
     gameaction = ga_completed; 
 } 
@@ -1373,7 +1392,7 @@ void G_ExitLevel (void)
 // Here's for the german edition.
 void G_SecretExitLevel (void) 
 { 
-    if (taf_duel) return;
+    if (taf_seats) return;
     // IF NO WOLF3D LEVELS, NO SECRET EXIT!
     if ( (gamemode == commercial)
       && (W_CheckNumForName("map31")<0))

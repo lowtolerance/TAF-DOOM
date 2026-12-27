@@ -250,20 +250,23 @@ export function paintOverlay(bitmap, { lines, pixels }, st, { help, game, bar, c
 
 // The native deathmatch renderer supplies only the view. Keep the centre
 // clear and the score visible even when the board is reducing colour depth.
-export function paintDuel({ pixels }, { opponent, state, time, limit, countdown, flash }) {
+export function paintDuel({ pixels }, { opponent, state, time, limit, countdown, flash, seat, roster }) {
   const g = new Paint(pixels);
-  const { frags, rivalFrags, health, armor, ammo, dead, hurt } = state;
-  const score = 'YOU ' + frags + '  /  ' + opponent + ' ' + rivalFrags;
+  const { frags, rivalFrags, health, armor, ammo, dead, hurt, scores } = state;
+  const score = scores ? 'YOU ' + frags + '  BEST ' + Math.max(frags, rivalFrags) + '   ' +
+    scores.map((n, i) => 'P' + (i + 1) + ' ' + (n ?? '-')).join(' ') :
+    'YOU ' + frags + '  /  ' + opponent + ' ' + rivalFrags;
   g.box(0, 0, W, 13, dark);
   g.box(0, 0, 3, 13, teal);
-  g.label(8, 3, score, text);
-  g.label(230, 3, 'TO ' + limit, amber);
+  g.label(8, 3, score.slice(0, 43), text);
+  if (width(score) <= 219) g.label(230, 3, 'TO ' + limit, amber);
   g.label(W - width(time) - 6, 3, time, pale);
   g.box(0, H - 15, W, 15, dark);
   g.box(0, H - 15, W, 1, hurt || dead ? red : rule);
   g.label(7, H - 11, 'HP ' + Math.max(0, health), health < 30 ? red : teal);
   g.label(61, H - 11, 'ARM ' + armor, pale);
   g.label(123, H - 11, 'AMMO ' + (ammo < 0 ? '-' : ammo), amber);
+  if (scores && Number.isInteger(seat)) g.label(198, H - 11, 'YOU P' + (seat + 1), teal);
   g.label(261, H - 11, 'ESC EXIT', pale);
   if (hurt && !dead) {
     g.box(0, 13, 2, H - 28, red);
@@ -274,5 +277,10 @@ export function paintDuel({ pixels }, { opponent, state, time, limit, countdown,
     const y = countdown ? 76 : 32, scale = countdown ? 2 : 1, w = width(msg) * scale;
     g.box((W - w >> 1) - 6, y - 4, w + 12, 7 * scale + 8, dark);
     g.label(W - w >> 1, y, msg, dead ? red : teal, scale);
+  }
+  if (countdown && roster) {
+    g.box(84, 98, 152, 54, dark);
+    roster.forEach((name, i) => g.label(92, 104 + 12 * i,
+      (i === seat ? '> ' : '  ') + 'P' + (i + 1) + '  ' + name, i === seat ? teal : text));
   }
 }

@@ -86,13 +86,15 @@ A plain `ui.push(doom)` runs a TAF 1.6 fixed-step view with mapped input, reader
 
 `taf-doom/pixels` is a general pixel surface and knows nothing about Doom. Give it 8-bit pixels and a palette, and it finds the best character and two colors for each cell.
 
-## Two-player deathmatch on Nightline
+## Two- and four-player deathmatch on Nightline
 
-Choose **Doors → DOOM → D** from two different signed-in accounts on the same board. The first caller waits up to two minutes. The next eligible caller joins that match. Other pairs can play at the same time. Solo is the default and keeps its own saves.
+On the same board, sign in and choose **Doors → DOOM**. Press **D** to duel one other caller or **4** for a four-player free-for-all. Each mode has a separate queue. Each caller waits up to two minutes, and play starts once the chosen number of distinct accounts joins. Other matches can run at the same time. Solo is the default and keeps its own saves.
+
+The four-player countdown shows each player's name and seat. The HUD shows your score and the best active score. Full-size displays also show P1 through P4 in joining order. A dash marks a player who left. If someone hangs up, their avatar leaves the map immediately. The other players keep their scores and continue playing. The last player remaining wins by forfeit.
 
 The three-second countdown leads into the first map of the installed IWAD. Freedoom Phase 1 uses E1M1. Play to five frags or the highest score after five minutes. A tie at the time limit is a draw. Use **W/S** to move, **left/right** to turn, **A/D** to strafe, **F** to fire, **1–7** to change weapons and **E** or **Space** to use or respawn. **Esc**, **F12**, **Ctrl+X** or a disconnect leave the queue or forfeit the match. **Enter** dismisses the result.
 
-Each pair gets one server-side simulation at 35 tics per second. Each caller sees their own camera, HUD and independently paced graphics or text. A slow output link or a sysop interruption releases that caller’s controls while the match keeps running. There is no client game download or additional listening port. Deathmatch is silent and has no saves, pause menu, cheats or map exits. It needs four deathmatch starts in the map. Standalone hosts and older boards continue to run solo.
+Each match gets one server-side simulation at 35 tics per second. Each caller sees their own camera, HUD and independently paced graphics or text. A slow output link or a sysop interruption releases that caller’s controls while the match keeps running. There is no client game download or additional listening port. Deathmatch is silent and has no saves, pause menu, cheats or map exits. It needs four distinct deathmatch starts in the map. Standalone hosts continue to run solo. Earlier boards keep their existing solo or two-player choices.
 
 See [the door protocol and tests](W10.9.md#two-player-door).
 
@@ -110,7 +112,7 @@ Not tested: the original Doom files, Freedoom Phase 2, Windows Terminal, SyncTER
 
 **Sound and music** go through TAF's audio engine, kept in `vendor/` until it is published. Music plays on an emulated FM card with the instruments in your game file. In a terminal it needs PipeWire, PulseAudio, ALSA, SoX or FFplay. Windows needs nothing extra, but sound there has not been tried yet.
 
-Telnet and two-player deathmatch are silent. In solo play a bulletin board’s web callers hear effects, and music if the board asks for it.
+Telnet and deathmatch are silent. In solo play a bulletin board’s web callers hear effects, and music if the board asks for it.
 
 ## License
 

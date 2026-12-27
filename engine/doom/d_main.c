@@ -443,12 +443,12 @@ void D_DoomLoop (void)
 
     main_loop_started = true;
 
-    if (taf_duel)
+    if (taf_seats)
     {
-        // Start at tic zero. The host can request a preview from either
-        // player before sending the first pair of commands.
+        // Start at tic zero. The host can request any player's preview
+        // before sending the first set of commands.
         R_SetViewSize(11, 0);
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < taf_seats; i++)
         {
             if (!players[i].mo)
                 I_Error("Missing deathmatch spawn for player %d", i+1);
@@ -474,7 +474,7 @@ void D_DoomLoop (void)
         wipegamestate = gamestate;
     }
 
-    if (!taf_duel)
+    if (!taf_seats)
         doomgeneric_Tick();
 }
 
@@ -1853,8 +1853,8 @@ void D_DoomMain (void)
     }
 
     // WASI buffers stdout separately. Keep any missing spawn error at the
-    // end of the combined log that the host shows on a failed duel start.
-    if (taf_duel) fflush(stdout);
+    // end of the combined log that the host shows on a failed match start.
+    if (taf_seats) fflush(stdout);
 
     if (gameaction != ga_loadgame )
     {

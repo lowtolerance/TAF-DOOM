@@ -254,10 +254,11 @@ void D_CheckNetGame (void)
 
     // Use Doom's multiplayer rules and spawn logic without remote peers.
     // singletics keeps renderer NetUpdate calls from sampling input.
-    if (M_CheckParm("-tafduel"))
+    taf_seats = M_CheckParm("-tafffa") ? 4 : M_CheckParm("-tafduel") ? 2 : 0;
+    if (taf_seats)
     {
-        taf_duel = netgame = singletics = autostart = true;
-        settings.num_players = 2;
+        netgame = singletics = autostart = true;
+        settings.num_players = taf_seats;
         settings.deathmatch = 1;
         settings.nomonsters = true;
         settings.loadgame = -1;

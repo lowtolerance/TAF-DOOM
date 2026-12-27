@@ -185,31 +185,50 @@ EXPORT(taf_start) void taf_start(void)
     joybspeed = 29;
 }
 
-boolean taf_duel;
+int taf_seats;
+
+EXPORT(taf_duel_seats) int taf_duel_seats(void) { return taf_seats; }
 
 EXPORT(taf_tick) void taf_tick(void)
 {
-    if (taf_duel) return;
+    if (taf_seats) return;
     taf_clock++;
     doomgeneric_Tick();
 }
 
-// A single pair of commands advances both players exactly once. Render
+// A single set of commands advances all players exactly once. Render
 // requests below can be dropped, reordered or repeated independently.
-EXPORT(taf_duel_tick) int taf_duel_tick(unsigned int first, unsigned int second)
+EXPORT(taf_duel_tick) int taf_duel_tick(unsigned int a, unsigned int b,
+                                       unsigned int c, unsigned int d)
 {
-    if (!taf_duel || gamestate != GS_LEVEL) return 0;
+    const unsigned int inputs[MAXPLAYERS] = {a, b, c, d};
+    if (!taf_seats || gamestate != GS_LEVEL) return 0;
     taf_clock++;
-    G_DuelTick(first, second);
+    G_DuelTick(inputs);
     return gamestate == GS_LEVEL;
+}
+
+EXPORT(taf_duel_leave) int taf_duel_leave(unsigned int player)
+{
+    if (player >= taf_seats || !playeringame[player] || gamestate != GS_LEVEL) return 0;
+    playeringame[player] = false;
+    mobj_t *mo = players[player].mo;
+    // Unlink both the visible sprite and its collision box immediately.
+    // Keep the inert object allocated until the match ends: live missiles
+    // and death cameras can still hold references to their original owner.
+    P_UnsetThingPosition(mo);
+    mo->thinker.function.acp1 = NULL;
+    mo->flags &= ~(MF_SOLID | MF_SHOOTABLE);
+    mo->player = NULL;
+    return 1;
 }
 
 EXPORT(taf_duel_render) void taf_duel_render(unsigned int player)
 {
-    if (!taf_duel || player >= 2 || gamestate != GS_LEVEL) return;
+    if (player >= taf_seats || !playeringame[player] || gamestate != GS_LEVEL) return;
     ST_SetPlayerPalette(player);
     // Neither a map with missing textures nor a translucent effect should
-    // expose any pixels left over from the other seat's previous view.
+    // expose any pixels left over from another seat's previous view.
     memset(I_VideoBuffer, 0, SCREENWIDTH * SCREENHEIGHT);
     R_RenderPlayerView(&players[player]);
     I_FinishUpdate();
@@ -264,13 +283,28 @@ EXPORT(taf_state) int *taf_state(void)
 
 EXPORT(taf_duel_state) int *taf_duel_state(unsigned int player)
 {
-    static int states[2][48];
-    if (!taf_duel || player >= 2) return NULL;
-    const int other = 1 - player;
+    static int states[MAXPLAYERS][49 + MAXPLAYERS];
+    if (player >= taf_seats) return NULL;
     int *out = read_state(states[player], &players[player]);
-    out[44] = players[player].frags[other] - players[player].frags[player];
-    out[45] = players[other].frags[player] - players[other].frags[other];
+    int best = 0;
+    boolean rival = false;
+    for (int i = 0; i < taf_seats; i++)
+    {
+        // Earned frags remain even if the victim subsequently leaves.
+        int score = 0;
+        for (int j = 0; j < taf_seats; j++)
+            score += i == j ? -players[i].frags[j] : players[i].frags[j];
+        out[48 + i] = score;
+        if (i != player && playeringame[i] && (!rival || score > best))
+        {
+            best = score;
+            rival = true;
+        }
+    }
+    out[44] = out[48 + player];
+    out[45] = best;
     out[46] = leveltime;
     out[47] = players[player].playerstate;
+    out[48 + MAXPLAYERS] = playeringame[player];
     return out;
 }

@@ -105,12 +105,18 @@ function view({ transport, video, classic, link, blocks }) {
           { blocks, classic, quality: fps <= 8 ? 3 : 1, gamma: classic ? 1.5 : 1.3 });
         const score = state.frags + '/' + state.rivalFrags;
         const hp = Math.max(0, state.health), ammo = state.ammo < 0 ? '-' : state.ammo;
-        const label = s.cols >= 52
+        const label = state.scores
+          ? fourLabel(s.cols, state, time, hp, ammo, info.seat)
+          : s.cols >= 52
           ? ' YOU ' + state.frags + '  ' + opponent + ' ' + state.rivalFrags + '   ' + time + '   HP ' + hp + '  AMMO ' + ammo
           : score + ' ' + time + ' HP' + hp + ' A' + ammo;
         if (row) s.put(0, s.rows - 1, label.slice(0, s.cols), { fg: hp < 30 ? ink.red : ink.green, bg: ink.dark });
         const note = countdown ? ' READY  ' + countdown + ' ' : state.dead ? ' E TO RESPAWN ' : flash;
         if (note) s.center(Math.floor((s.rows - row) / 3), note.slice(0, s.cols), { fg: ink.gold, bg: ink.dark });
+        if (countdown && info.roster && s.rows >= 12) info.roster.forEach((name, i) => {
+          s.center(Math.floor(s.rows / 3) + i + 1, (' P' + (i + 1) + '  ' + name.padEnd(16) + ' ').slice(0, s.cols),
+            { fg: info.seat === i ? ink.green : ink.text, bg: ink.dark });
+        });
         transport.write(s);
       }
       if (probes < 8) { probes++; sent = now; link.probe(); }
@@ -118,34 +124,68 @@ function view({ transport, video, classic, link, blocks }) {
   };
 }
 
-function world(module, { name, wad }) {
+function fourLabel(cols, { scores, frags, rivalFrags }, time, hp, ammo, seat) {
+  const best = Math.max(frags, rivalFrags);
+  const all = scores.map((v, i) => 'P' + (i + 1) + ' ' + (v ?? '-')).join('  ');
+  const you = 'P' + (seat + 1);
+  const long = ' YOU ' + frags + '  BEST ' + best + '   ' + time + '   HP ' + hp + '  AMMO ' + ammo;
+  const full = long + '   ' + all + '   YOU ' + you;
+  if (full.length <= cols) return full;
+  const short = you + ':' + frags + ' BEST ' + best + ' ' + time + ' HP' + hp + ' A' + ammo;
+  if (short.length + all.length + 2 <= cols) return short + '  ' + all;
+  return short.length <= cols ? short : you + ':' + frags + '/' + best + ' HP' + hp + ' A' + ammo + ' ' + time;
+}
+
+function world(module, { name, wad }, size) {
   const commercial = /^(freedoom2|doom2|tnt|plutonia)\.wad$/i.test(name);
   const game = new Doom({ module, name, wad,
-    args: ['-tafduel', '-deathmatch', '-nomonsters', '-nosound', '-warp', ...(commercial ? ['1'] : ['1', '1'])] });
+    args: [size === 4 ? '-tafffa' : '-tafduel', '-deathmatch', '-nomonsters', '-nosound', '-warp', ...(commercial ? ['1'] : ['1', '1'])] });
   if (game.over) throw game.over;
   return game;
 }
 
 export function createDuels({ module, game, now, observe }) {
   const accounts = new Set();
-  let waiting;
+  const queues = { 2: [], 4: [] };
 
-  function pair(players) {
+  function match(players) {
     let engine, timer, start, due, ticks = 0, done = false;
-    const scores = [0, 0];
-    function finish(reason, leaver) {
+    const scores = players.map(() => 0);
+    const four = players.length === 4;
+    const roster = () => players.map(p => p.closed ? 'Left' : p.name);
+    function finish(reason) {
       if (done) return;
       done = true;
       clearTimeout(timer);
       engine = null;
+      const active = scores.filter((_, i) => !players[i].closed);
+      const best = Math.max(...active), tie = active.filter(v => v === best).length > 1;
       for (const [i, p] of players.entries()) {
-        if (p === leaver) continue;
-        const diff = scores[i] - scores[1 - i];
-        const result = leaver ? 'Opponent left' : reason === 'error' ? 'Match unavailable' :
-          diff > 0 ? 'Victory' : diff < 0 ? 'Defeat' : 'Draw';
+        if (p.closed) continue;
+        const result = reason === 'error' ? 'Match unavailable' :
+          !four && reason === 'Forfeit' ? 'Opponent left' :
+          scores[i] < best ? 'Defeat' : tie ? 'Draw' : 'Victory';
+        const lines = four ? players.map((other, j) => ({
+          text: 'P' + (j + 1) + ' ' + other.name, value: other.closed ? 'Left' : String(scores[j]),
+        })) : [{ text: p.name, value: String(scores[i]) }, { text: players[1 - i].name, value: String(scores[1 - i]) }];
         p.result(result, reason === 'error' ? ['Check the game file and map starts.'] :
-          [{ text: p.name, value: String(scores[i]) }, { text: players[1 - i].name, value: String(scores[1 - i]) },
-            { text: reason, title: true }]);
+          [...lines, { text: reason, title: true }]);
+      }
+    }
+    function depart(i) {
+      if (done) return;
+      if (players.filter(p => !p.closed).length === 1) return finish('Forfeit');
+      try {
+        engine.duelLeave(i);
+        for (const [j, other] of players.entries()) if (!other.closed) {
+          other.flash = ' P' + (i + 1) + ' LEFT ';
+          other.flashUntil = ticks + TICS * 2;
+          other.state = engine.duelState(j);
+          other.view.invalidate();
+        }
+      } catch (e) {
+        console.error('Departure failed:', e?.message ?? e);
+        finish('error');
       }
     }
     function run() {
@@ -153,6 +193,7 @@ export function createDuels({ module, game, now, observe }) {
         const time = now();
         const countdown = Math.max(0, Math.ceil((start - time) / 1000));
         for (const p of players) {
+          if (p.closed) continue;
           p.sampleClock(time);
           if (p.link.paused) p.input.clear();
           else if (countdown || !ticks) p.input.warmup();
@@ -162,13 +203,17 @@ export function createDuels({ module, game, now, observe }) {
         due += count * PERIOD;
         const steps = Math.min(4, count);
         for (let n = 0; n < steps; n++) {
-          const commands = players.map(p => p.input.take());
+          const commands = players.map(p => p.closed ? 0 : p.input.take());
           const active = engine.duelTick(...commands);
           ticks++;
-          const states = [engine.duelState(0), engine.duelState(1)];
+          const states = players.map((_, i) => engine.duelState(i));
           for (const [i, p] of players.entries()) {
+            if (p.closed) continue;
             const s = states[i];
-            if (s.frags > scores[i]) p.flashUntil = ticks + TICS;
+            if (s.frags > scores[i]) {
+              p.flash = ' FRAG +1 ';
+              p.flashUntil = ticks + TICS;
+            }
             scores[i] = s.frags;
             p.state = s;
           }
@@ -178,10 +223,13 @@ export function createDuels({ module, game, now, observe }) {
         }
         const left = Math.ceil(DURATION - Math.max(0, time - start) / 1000);
         if (left <= 0) return finish('Time limit');
+        const standings = four && scores.map((v, j) => players[j].closed ? null : v);
         for (const [i, p] of players.entries()) {
+          if (p.closed) continue;
           p.view.draw(time, steps, () => engine.duelView(i), {
-            state: p.state, opponent: players[1 - i].name, time: clock(left), countdown, limit: LIMIT,
-            flash: p.flashUntil > ticks ? ' FRAG +1 ' : '',
+            state: four ? { ...p.state, scores: standings } : p.state, seat: i,
+            opponent: four ? 'BEST' : players[1 - i].name, roster: four && countdown ? roster() : undefined,
+            time: clock(left), countdown, limit: LIMIT, flash: p.flashUntil > ticks ? p.flash : '',
           });
         }
         timer = setTimeout(run, Math.max(1, Math.ceil(countdown ? Math.min(200, start - time) : due - time)));
@@ -190,13 +238,14 @@ export function createDuels({ module, game, now, observe }) {
         finish('error');
       }
     }
-    for (const p of players) {
+    for (const [i, p] of players.entries()) {
       clearTimeout(p.timer);
       p.card = null;
-      p.leave = () => finish('Forfeit', p);
+      p.pending = false;
+      p.leave = () => depart(i);
     }
     try {
-      engine = world(module, game);
+      engine = world(module, game, players.length);
       for (const [i, p] of players.entries()) p.state = engine.duelState(i);
       start = due = now() + READY;
       run();
@@ -206,8 +255,23 @@ export function createDuels({ module, game, now, observe }) {
     }
   }
 
+  function refreshQueue(queue, size) {
+    for (const p of queue) {
+      p.card = ['DEATHMATCH  /  ' + queue.length + ' OF ' + size, [
+        size === 4 ? 'Waiting for more callers' : 'Waiting for another caller',
+        ...(size === 4 ? queue.map((q, i) => ({ text: 'P' + (i + 1), value: q.name })) : []),
+        { text: 'Win', value: '5 frags or 5 min' },
+        { text: 'Move / turn', value: 'W S / arrows' }, { text: 'Strafe / fire', value: 'A D / F' },
+        { text: 'Use / respawn', value: 'E or Space' }, { text: 'Weapons', value: '1-7' },
+      ], 'Esc to leave  /  2 min queue'];
+      p.refresh();
+    }
+  }
+
   return function join(options) {
-    const { account, name } = options.duel ?? {};
+    const { account, name, size = 2 } = options.duel ?? {};
+    if (size !== 2 && size !== 4) throw new Error('Choose a two- or four-player match.');
+    const queue = queues[size];
     if (typeof account !== 'string' || !/^[1-9]\d{0,15}$/.test(account) || accounts.has(account))
       throw new Error('Deathmatch requires a signed-in account with no other match.');
     const { promise, resolve } = Promise.withResolvers();
@@ -229,27 +293,24 @@ export function createDuels({ module, game, now, observe }) {
       if (p.closed) return;
       p.closed = true;
       clearTimeout(p.timer);
-      if (waiting === p) waiting = null;
       accounts.delete(account);
       p.leave?.();
       resolve({ reason });
     }
     accounts.add(account);
-    if (waiting) {
-      const other = waiting;
-      waiting = null;
-      pair([other, p]);
+    queue.push(p);
+    if (queue.length === size) {
+      match(queue.splice(0));
     } else {
-      waiting = p;
-      p.card = ['DEATHMATCH  /  1 OF 2', [
-        'Waiting for another caller', { text: 'Win', value: '5 frags or 5 min' },
-        { text: 'Move / turn', value: 'W S / arrows' }, { text: 'Strafe / fire', value: 'A D / F' },
-        { text: 'Use / respawn', value: 'E or Space' }, { text: 'Weapons', value: '1-7' },
-      ], 'Esc to leave  /  2 min queue'];
-      p.refresh();
+      p.leave = () => {
+        const index = queue.indexOf(p);
+        if (index !== -1) queue.splice(index, 1);
+        refreshQueue(queue, size);
+      };
+      refreshQueue(queue, size);
       p.timer = setTimeout(() => {
-        waiting = null;
-        p.result('Queue expired', ['No opponent joined.']);
+        p.leave();
+        p.result('Queue expired', [size === 4 ? 'Not enough callers joined.' : 'No opponent joined.']);
       }, 120000);
     }
     return {
@@ -259,7 +320,7 @@ export function createDuels({ module, game, now, observe }) {
         if (typeof name !== 'string') return;
         if (name.length === 1) name = name.toLowerCase();
         if (down !== false && (name === 'escape' || name === 'f12' || ctrl && name === 'x' ||
-            p.card && p !== waiting && name === 'enter')) close('left');
+            p.card && !p.leave && name === 'enter')) close('left');
         else if (!p.card && !p.closed && !p.link.paused) p.input.key(name, down);
       },
     };

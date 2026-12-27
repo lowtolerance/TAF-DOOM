@@ -1,10 +1,10 @@
 // Doom as a door for a bulletin board. The board starts this file as a child process and talks to it
 // over IPC. One process serves every caller. Solo games get private worlds;
-// two signed-in callers opting into deathmatch share one world.
+// two or four signed-in callers opting into deathmatch share one world.
 //
 // From the board, each with the caller's id:
 //   { t: 'open', id, cols, rows, saves, display?, rgb565?, maxFPS?, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
-//   open.duel = { account, name } from the board instead of saves for a deathmatch
+//   open.duel = { account, name, size? } from the board instead of saves. Default 2, or 4 with ready.four.
 //   { t: 'textOnly' | 'rgb565', id }    suspend/restore an initial pixel grant
 //   { t: 'key', id, key }                a TAF key event, from a terminal that reports presses only
 //   { t: 'press', id, name, down, repeat?, ctrl? } a key going down or up, where the terminal can tell
@@ -16,7 +16,7 @@
 //   { t: 'heard', id }                   the caller's terminal answered a probe
 //   { t: 'close', id }
 // To the board:
-//   { t: 'ready', duel: true }
+//   { t: 'ready', duel: true, four: true }
 //   { t: 'frame', id, cols, rows, ch, fg, bg, at }   ch holds code points, 0 for the rest of a wide one
 //   { t: 'rgb565', id, cols, rows, width, height, pixels }   one packed Uint16Array, same shown receipt
 //   { t: 'probe', id }                   ask the terminal to answer once it has drawn everything so far
@@ -228,5 +228,5 @@ if (process.send && import.meta.main !== false) {
   const module = loadEngine(), game = loadGame(process.env.DOOM_WAD || undefined);
   process.on('message', createDoorServer({ module, game, send }));
   process.on('disconnect', () => process.exit()); // the board is gone
-  send({ t: 'ready', duel: true });
+  send({ t: 'ready', duel: true, four: true });
 }
