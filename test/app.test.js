@@ -36,7 +36,7 @@ test('plain keys walk, turn and shoot, and Ctrl+X leaves', async () => {
 
 test('kitty key releases stop you when you let go', async () => {
   await call({ caps: makeCaps('modern', { kittyKeyboard: true }) }, async (t, seen) => {
-    assert.ok(seen.text.includes('\x1b[>11u'));
+    assert.ok(seen.text.includes('\x1b[>31u'));
     t.send(Buffer.from('\x1b[119;1:1u')); await sleep(300); t.send(Buffer.from('\x1b[119;1:3u')); await sleep(2200); // Doom slides to a stop
     const a = seen.stats.state.x; await sleep(300);
     assert.ok(a > -416 + 40); assert.equal(seen.stats.state.x, a);
@@ -57,7 +57,7 @@ test('a slow terminal gets fewer frames, not a growing delay', async () => {
 });
 
 test('classic terminals get 16 colors and CP437 only', async () => {
-  await call({ caps: makeCaps('ansi') }, async (t, seen) => { assert.ok(!/[34]8;[25];/.test(seen.text)); assert.ok(seen.text.includes('\xdc') || seen.text.includes('\xdf')); assert.ok(!seen.text.includes('\x1b[>11u')); });
+  await call({ caps: makeCaps('ansi') }, async (t, seen) => { assert.ok(!/[34]8;[25];/.test(seen.text)); assert.ok(seen.text.includes('\xdc') || seen.text.includes('\xdf')); assert.ok(!seen.text.includes('\x1b[>31u')); });
 });
 
 test('the pixel surface finds edges, and keeps cells that already look right', () => {
