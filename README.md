@@ -2,7 +2,7 @@
 
 Doom in a terminal, as a [TAF](https://github.com/lowtolerance/TAF) application. The simulation runs at 35 tics per second. An 80×25 ANSI terminal can play in 16 colors. The standalone browser can switch between native 320×200 gameplay and colored text, and compatible byte terminals can negotiate Kitty or Sixel.
 
-Menus, messages, help and the map use the text renderer. Press H during pixel gameplay for a readable one-line HUD. Press H again for a clear view, and once more for the automatic status bar.
+Pixel mode keeps menus, help, the automap, short messages and pause inside the game image. Press **H** to cycle between a compact HUD with meters and key indicators, a clear view and the automatic status bar. Text terminals retain readable character menus and a one-line HUD. Long or unsupported prompts use that same fallback.
 
 ## Play
 
@@ -47,7 +47,9 @@ To play the original, put your own `doom.wad` or `doom2.wad` in `games/`, or nam
 | P | Pause or resume |
 | F1, Ctrl+X | Help, leave. On small screens page through help with arrows and close with Esc |
 
-In the browser, choose Pixels or Text before or during play. In text mode, Detail changes the cell grid. Shift+Tab reaches the toolbar from the canvas. On touch screens, use the pad for motion and menu navigation, tap the picture to confirm, or drag to turn. The browser honors `--warp`, `--skill` and `--no-sound`.
+The standalone browser opens a launcher even when the host has no game installed. Use **Browse** to select a trusted local IWAD up to 64 MiB. The file stays in the page. Local saves use the filename, size and last modification time to separate them from the existing host saves. Choose **Use host game** to return to the installed data when available.
+
+Choose classic 4:3, native 8:5 or integer scaling. Integer scaling uses the largest whole multiple that fits, reverting to native fit on smaller displays. The optional CRT effect adds scanlines locally. Change scaling, CRT or the Pixels and Text setting before or during play. In text mode, Detail changes the cell grid. Shift+Tab reaches the toolbar from the canvas. On touch screens, use the pad for motion and menu navigation, tap the picture to confirm, or drag to turn. The browser honors `--warp`, `--skill` and `--no-sound`.
 
 In a browser, don't hold Ctrl to fire while you walk with W. Ctrl+W closes the tab. Use F, or the mouse.
 
@@ -78,7 +80,7 @@ await play(transport, doom)        // you own the transport
 await ui.push(doom, { colors })    // or from inside an app
 ```
 
-A bulletin board can also run `src/door.js` as a child process that serves all its callers. Its messages are listed at the top of the file. NIGHTLINE's DOOM door works this way.
+A bulletin board can also run `src/door.js` as a child process that serves all its callers. Its messages are listed at the top of the file. Nightline's DOOM door works this way. A compatible board can explicitly grant RGB565 frames at open. Old boards continue to receive character grids. See [the display contract](W10.9.md#gameplay-and-rendering).
 
 A plain `ui.push(doom)` runs a TAF 1.6 fixed-step view with mapped input, reader descriptions and Studio simulation counters. The standalone hosts and IPC door drive the same simulation directly to accommodate their dedicated keyboard queues, frame receipts and caller clocks. For that path grant what you have: `keyboard` (key releases), `link` (frame pacing), `sound`, `blocks`, `colors: 16`.
 

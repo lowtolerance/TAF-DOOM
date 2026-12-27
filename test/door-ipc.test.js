@@ -125,3 +125,49 @@ test('a failed open or hangup only ends its caller and an id can be reused', asy
   await other.close();
   assert.deepEqual(sent.filter(m => m.t === 'end').map(m => m.reason), ['error', 'closed', 'closed', 'closed']);
 });
+
+test('only a board that grants RGB565 for a compatible caller can switch formats', async () => {
+  const { open, sent, advance } = server();
+  const allowed = { encoding: 'utf8', color: 'truecolor' };
+  const a = open('pixels', { display: allowed, rgb565: true });
+  const b = open('legacy', { display: allowed });
+  const c = open('ansi', { display: { encoding: 'cp437', color: 16 }, rgb565: true });
+  const d = open('invalid', { rgb565: 1, display: allowed });
+  const e = open('unknown', { rgb565: true });
+  for (const client of [b, c, d, e]) {
+    client.send('rgb565');
+    assert.equal(client.display, undefined);
+  }
+  const raster = { pixels: new Uint16Array(64000).fill(0xf800), width: 320, height: 200 };
+  const submit = () => a.display.present(raster);
+  assert.equal(a.display.present({ ...raster, pixels: new Uint8Array(64000) }), false);
+  assert.equal(a.display.present({ ...raster, width: 0 }), false);
+  assert.ok(submit());
+  raster.pixels[0] = 0;
+  assert.equal(sent[0].pixels[0], 0xf800);
+  assert.equal(sent[0].t, 'rgb565');
+  assert.equal(sent[0].id, 'pixels');
+  advance(900);
+  assert.equal(a.clock(), 700);
+  assert.equal(b.clock(), 900);
+  a.send('textOnly');
+  assert.equal(a.display.enabled, false);
+  a.ui.flush();
+  assert.equal(sent.length, 1);
+  b.ui.flush();
+  assert.equal(sent[1].t, 'frame');
+  a.send('shown');
+  assert.equal(a.link.paused, false);
+  assert.equal(submit(), false);
+  a.ui.flush();
+  assert.equal(sent[2].t, 'frame');
+  a.send('rgb565');
+  assert.equal(submit(), false);
+  a.send('shown');
+  a.send('resize', { cols: 111, rows: 39 });
+  assert.equal(submit(), true);
+  assert.deepEqual([sent[3].cols, sent[3].rows], [111, 39]);
+  assert.equal(submit(), false);
+  await Promise.all([a,b,c,d,e].map(client => client.close()));
+  assert.equal(submit(), false);
+});

@@ -3,7 +3,8 @@
 // that happens here can slow down or stop the board.
 //
 // From the board, each with the caller's id:
-//   { t: 'open', id, cols, rows, saves, display?, maxFPS?, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
+//   { t: 'open', id, cols, rows, saves, display?, rgb565?, maxFPS?, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
+//   { t: 'textOnly' | 'rgb565', id }    suspend/restore an initial pixel grant
 //   { t: 'key', id, key }                a TAF key event, from a terminal that reports presses only
 //   { t: 'press', id, name, down, repeat?, ctrl? } a key going down or up, where the terminal can tell
 //   { t: 'cancel', id }                  release controls on loss of focus
@@ -16,6 +17,7 @@
 // To the board:
 //   { t: 'ready' }
 //   { t: 'frame', id, cols, rows, ch, fg, bg, at }   ch holds code points, 0 for the rest of a wide one
+//   { t: 'rgb565', id, cols, rows, width, height, pixels }   one packed Uint16Array, same shown receipt
 //   { t: 'probe', id }                   ask the terminal to answer once it has drawn everything so far
 //   { t: 'clip', id, clip, rate, data }  a sound, sent before it is first played. 8-bit samples
 //   { t: 'play' | 'mix', id, clip, channel, volume, pan }, { t: 'stop', id, channel }
@@ -31,7 +33,7 @@ import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { TerminalSession, Disconnected } from '@lowtolerance/taf/session';
 import { runApp } from '@lowtolerance/taf/runtime';
 import { doomSongs } from './audio.js';
-import { TICS } from './engine.js';
+import { TICS, W, H } from './engine.js';
 import { createDoom } from './player.js';
 import { loadEngine, loadGame } from './game.js';
 import { folderStorage } from './host.js';
@@ -111,16 +113,32 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
     setBudget(link, request);
     transport.reducedMotion = link.reducedMotion === true;
     let pauseAt, lost = 0;
-    transport.write = grid => {
-      // Only a shown receipt frees this slot. A sysop can own the screen
-      // for longer than a TAF byte writer's drain timeout.
-      if (link.busy) return true;
+    // Both formats share one slot and the same interruption clock. The board
+    // owns protocol selection, terminal cleanup and every wire write.
+    function submit(message) {
       link.busy = true;
       pauseAt = now() + PAUSE_AFTER;
+      send(message);
+      return true;
+    }
+    const granted = request.rgb565 === true && !classic && display?.encoding === 'utf8' &&
+      (display.color === 'truecolor' || display.color === 256);
+    let enabled = granted;
+    const video = granted && Object.freeze({
+      get enabled() { return enabled && !transport.closed; },
+      present({ pixels, width, height }) {
+        if (!enabled || link.busy || transport.closed || width !== W || height !== H ||
+            !(pixels instanceof Uint16Array) || pixels.length !== W * H) return false;
+        // The player reuses its raster while IPC may still be sending it.
+        return submit({ t: 'rgb565', id, cols: transport.cols, rows: transport.rows,
+          width, height, pixels: pixels.slice() });
+      },
+    });
+    transport.write = grid => {
+      if (link.busy) return true;
       const ch = new Uint32Array(grid.ch.length);
       for (let i = 0; i < ch.length; i++) ch[i] = grid.ch[i]?.codePointAt(0) ?? 0;
-      send({ t: 'frame', id, cols: grid.cols, rows: grid.rows, ch, fg: grid.fg, bg: grid.bg, at: grid.at });
-      return true;
+      return submit({ t: 'frame', id, cols: grid.cols, rows: grid.rows, ch, fg: grid.fg, bg: grid.bg, at: grid.at });
     };
     function clock(time = now()) {
       if (!link.busy || time < pauseAt) return time - lost;
@@ -147,6 +165,7 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
         link.busy = false;
       } else if (t === 'heard') link.heard++;
       else if (t === 'close') transport.close();
+      else if (t === 'textOnly' || t === 'rgb565') enabled = granted && t === 'rgb565';
       else if (t === 'link') setBudget(link, message);
       else if (t === 'resize') {
         setBudget(link, message);
@@ -166,7 +185,8 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
     callers.set(id, receive);
     let end;
     try {
-      const services = { keyboard, link, blocks, ...(classic && { colors: 16 }), ...(sound && { sound: soundFor(id, music, send) }) };
+      const services = { keyboard, link, blocks, ...(video && { display: video }),
+        ...(classic && { colors: 16 }), ...(sound && { sound: soundFor(id, music, send) }) };
       const app = createApp({ module, ...game, storage: folderStorage(saves), clock });
       end = await runApp(new TerminalSession(transport), app, services);
     } catch (error) {

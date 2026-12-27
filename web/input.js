@@ -81,7 +81,7 @@ export function bindInput({ canvas, keyboard, menu, useText, signal }) {
   for (const name of endings) on(canvas, name, event => { if (drag?.id === event.pointerId) drag = undefined; });
 
   for (const button of document.querySelectorAll('[data-key]')) {
-    const key = () => menu() && ['ctrl', ' '].includes(button.dataset.key) ? 'enter' : button.dataset.key;
+    const key = () => button.dataset.key;
     on(button, 'pointerdown', event => {
       event.preventDefault();
       button.setPointerCapture(event.pointerId);

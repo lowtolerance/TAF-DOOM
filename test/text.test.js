@@ -124,3 +124,17 @@ test('extreme resize leaves no off-grid panel or HUD writes', () => {
     overlay(s, { lines: [{ kind: TEXT.hud, text: 'Test' }] }, { screen: LEVEL }, ink, { area: { x: 0, y: 0, w: cols, h: rows } });
   }
 });
+
+test('menu highlights keep the cursor, label and value legible at both color depths', () => {
+  for (const classic of [true, false]) {
+    const screen = new Screen(48, 15), ink = inks(classic);
+    panel(screen, [{ text: 'Graphic Detail', value: 'high', on: true }], ink, { classic, wide: 30 });
+    const row = screen.ch.slice(7 * 48, 8 * 48).join('');
+    for (const token of [classic ? '>' : '►', 'Graphic', 'high']) {
+      const cell = screen.get(row.indexOf(token), 7);
+      assert.equal(cell.bg, ink.edge);
+      assert.notEqual(cell.bg, cell.fg);
+      if (!classic) assert.equal(cell.fg, ink.dark);
+    }
+  }
+});

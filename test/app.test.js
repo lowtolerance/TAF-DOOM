@@ -68,7 +68,7 @@ test('the pixel surface finds edges, and keeps cells that already look right', (
   assert.equal(p.draw(s, { ...pic, pixels: pixels.map(v => v * 2) }, at), 0);
 });
 
-test('the live engine presents pixel gameplay and returns to readable help and back', async () => {
+test('the live engine presents graphical help, falling back to readable help if the grant ends', async () => {
   const t = new MemoryTransport({ caps: makeCaps('modern', { kittyGraphics: true }) });
   let images = 0, retired = 0, help = false, latest;
   t.write = bytes => {
@@ -88,9 +88,14 @@ test('the live engine presents pixel gameplay and returns to readable help and b
     await until(() => images > 0 && latest?.mode === 'pixels' && latest.ticks > 3);
     const before = images;
     t.send('\x1bOP');
+    await until(() => images > before && latest.help && latest.mode === 'pixels');
+    help = false;
+    t.caps.kittyGraphics = false;
     await until(() => retired > 0 && help && latest.mode === 'text');
+    const after = images;
+    t.caps.kittyGraphics = true;
     t.send(' ');
-    await until(() => images > before && latest.mode === 'pixels');
+    await until(() => images > after && !latest.help && latest.mode === 'pixels');
     t.send('\x18');
     assert.equal((await done).reason, 'left');
     assert.ok(retired >= 2);

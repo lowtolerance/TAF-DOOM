@@ -8,13 +8,13 @@ import { Keyboard } from './app/keyboard.js';
 import { TICS } from './app/engine.js';
 import { rgba } from './pixels.js';
 import { bindInput } from './input.js';
+import { localGame, gameStorage, integerWidth } from './game.js';
 import { doomBank, doomSound } from './app/audio.js';
 import { createPageAudio } from '@lowtolerance/taf-audio/web/page';
 
 const $ = id => document.getElementById(id), canvas = $('screen'), ctx = canvas.getContext('2d', { alpha: false });
 const touch = matchMedia('(any-pointer: coarse)').matches;
 document.body.classList.toggle('touch', touch);
-if (touch) $('keys').textContent = 'The pad moves and turns you, and moves the cursor in menus. Tap the picture for Enter. Drag on it to turn faster. Turn the phone sideways for a bigger picture.';
 
 // ---- painting ----
 const VGA = ['000000', 'aa0000', '00aa00', 'aa5500', '0000aa', 'aa00aa', '00aaaa', 'aaaaaa', '555555', 'ff5555', '55ff55', 'ffff55', '5555ff', 'ff55ff', '55ffff', 'ffffff'].map(h => parseInt(h, 16));
@@ -40,7 +40,8 @@ const display = {
 };
 function paint() {
   if (!page || (!grid && !bitmap)) return;
-  const dpr = Math.min(3, devicePixelRatio || 1), W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
+  const { width, height } = canvas.getBoundingClientRect();
+  const dpr = density(), W = Math.round(width * dpr), H = Math.round(height * dpr);
   if (!W || !H) return;
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   if (!grid) {
@@ -95,16 +96,30 @@ class Page extends EventEmitter {
   close() { if (!this.closed) { this.closed = true; this.emit('close'); } }
 }
 
-// ---- saved games, in this browser ----
-const saved = new Map(), PREFIX = 'taf-doom:';
-const storage = {
-  read(name) {
-    if (saved.has(name)) return saved.get(name);
-    try { const t = localStorage.getItem(PREFIX + name); return t ? Uint8Array.from(atob(t), c => c.charCodeAt(0)) : null; } catch { return null; }
-  },
-  write(name, bytes) { saved.set(name, bytes); try { let t = ''; for (const b of bytes) t += String.fromCharCode(b); localStorage.setItem(PREFIX + name, btoa(t)); } catch {} },
-  remove(name) { saved.delete(name); try { localStorage.removeItem(PREFIX + name); } catch {} },
+// ---- local display settings. Neither option touches the game clock. ----
+const density = () => Math.min(3, devicePixelRatio || 1);
+function fit() {
+  const stage = $('stage'), shape = $('scale').value;
+  const width = shape === 'integer' && integerWidth(stage.clientWidth, stage.clientHeight, density());
+  $('tube').style.width = width ? width + 'px' : '';
+  $('tube').classList.toggle('native', shape !== 'corrected');
+}
+function updateDisplay() {
+  const selected = $('scale').selectedOptions[0];
+  $('aspect').textContent = selected.dataset.short;
+  $('aspect').setAttribute('aria-label', 'Change scaling. Current setting is ' + selected.textContent);
+  $('filter').setAttribute('aria-pressed', String($('crt').checked));
+  $('tube').classList.toggle('crt', $('crt').checked);
+  fit();
+}
+$('aspect').onclick = () => {
+  const select = $('scale');
+  select.selectedIndex = (select.selectedIndex + 1) % select.length;
+  updateDisplay();
 };
+$('filter').onclick = () => { $('crt').checked = !$('crt').checked; updateDisplay(); };
+new ResizeObserver(fit).observe($('stage'));
+window.addEventListener('resize', () => { fit(); later(); });
 
 // ---- controls ----
 let page, bank, audio, game;
@@ -113,14 +128,15 @@ function selectMode(pixels) {
   $('mode').textContent = pixels ? 'Pixels' : 'Text';
   $('mode').setAttribute('aria-pressed', String(pixels));
   $('size').hidden = pixels;
+  $('size').disabled = pixels;
 }
 function soundState() {
   const on = !document.hidden && $('sound').checked && audio?.running;
   $('mute').setAttribute('aria-pressed', String(!!on));
-  $('mute').textContent = on ? 'Sound on' : 'Sound off';
+  $('mute').title = on ? 'Mute sound' : 'Enable sound';
 }
 function enableAudio(event) {
-  if (event?.target === $('mute') || !audio || !$('sound').checked || audio.running || document.hidden) return;
+  if ($('mute').contains(event?.target ?? null) || !audio || !$('sound').checked || audio.running || document.hidden) return;
   audio.start().then(soundState);
 }
 $('fullscreen').hidden = !document.fullscreenEnabled;
@@ -132,14 +148,38 @@ $('fullscreen').onclick = async () => {
 };
 $('mode').onclick = () => selectMode(!display.enabled);
 $('mute').onclick = () => {
+  if (!audio) return;
   $('sound').checked = !($('sound').checked && audio.running);
   audio.service.mute(!$('sound').checked);
   enableAudio();
   soundState();
 };
 $('tools').addEventListener('click', () => canvas.focus());
-$('size').onclick = () => { detail = (detail + 1) % DETAIL.length; page?.resize(); };
+$('size').onclick = () => {
+  detail = (detail + 1) % DETAIL.length;
+  page?.resize();
+  $('size').textContent = ['Detail', 'Fine', 'Bold'][detail];
+};
 new ResizeObserver(() => { page?.resize(); }).observe(canvas);
+
+// Update the touch pad only on a context change. Held pointers still
+// release the action that was pressed, even if its caption has changed.
+function touchActions({ state, help }) {
+  const menu = state.menu || !state.playing;
+  const map = !help && !menu && state.map;
+  const actions = help ? [['Back', 'escape'], ['Close', 'escape']] :
+    menu ? [['Back', 'escape'], ['Enter', 'enter']] :
+    map ? [['Zoom −', '-'], ['Zoom +', '=']] : [['Use', ' '], ['Fire', 'ctrl']];
+  for (const [i, id] of ['use', 'fire'].entries()) {
+    $(id).textContent = actions[i][0];
+    $(id).dataset.key = actions[i][1];
+  }
+  $('pause').textContent = state.paused ? 'Resume' : 'Pause';
+  $('map').textContent = map ? 'Close' : 'Map';
+  $('help').textContent = help ? 'Close' : 'Help';
+  $('weapon').disabled = $('map').disabled = $('pause').disabled = menu || help;
+  $('hud').disabled = menu || help || map;
+}
 
 // ---- loading ----
 async function fetchBytes(url, total, progress) {
@@ -150,47 +190,86 @@ async function fetchBytes(url, total, progress) {
   const all = new Uint8Array(n); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; }
   return all;
 }
-async function load() {
-  const info = await (await fetch('./game.json')).json(), files = info.parts ?? ['game.bin'], packed = [];
+let hosted, module, info, loading = false;
+const hostStorage = gameStorage();
+
+function selectGame(next) {
+  game = next;
+  bank = undefined;
+  if (game && info?.sound !== false) {
+    try { bank = doomBank(game.wad); }
+    catch { /* Some supported games have no playable audio. */ }
+  }
+  $('name').textContent = game?.name || 'Choose a game';
+  $('name').title = game?.name || '';
+  $('source').textContent = game ? (game.scope ? 'Local IWAD' : 'Host IWAD') + ' · ' +
+    (game.wad.length / 1048576).toFixed(1) + ' MiB' : 'Local IWAD · up to 64 MiB';
+  $('restore').hidden = !hosted || !game?.scope;
+  $('credit').hidden = game?.game !== 'freedoom';
+  $('sound').parentElement.hidden = $('mute').hidden = !bank;
+  $('go').textContent = 'Play';
+}
+
+async function prepare(load) {
+  if (loading || page) return;
+  loading = true;
+  $('say').textContent = '';
+  $('bar').hidden = false;
+  $('bar').value = 0;
+  $('go').disabled = $('choose').disabled = $('restore').disabled = true;
+  try {
+    selectGame(await load());
+  } catch (error) {
+    $('say').textContent = error.message;
+    if (!game && !info?.localOnly) $('go').textContent = 'Retry';
+  } finally {
+    loading = false;
+    $('bar').hidden = true;
+    $('go').disabled = !game && info?.localOnly === true;
+    $('choose').disabled = !module;
+    $('restore').disabled = false;
+    if (document.activeElement === document.body) ($('go').disabled ? $('choose') : $('go')).focus({ preventScroll: true });
+  }
+}
+
+async function fromHost() {
+  module = await WebAssembly.compile(await (await fetch('./doom.wasm')).arrayBuffer());
+  info = await (await fetch('./game.json')).json();
+  if (info.localOnly) return null;
+  const files = info.parts ?? ['game.bin'], packed = [];
   for (let i = 0; i < files.length; i++) packed.push(await fetchBytes('./' + files[i], info.size / files.length, p => { $('bar').value = (i + p) / files.length; }));
   let wad = new Uint8Array(await new Blob(packed).arrayBuffer());
   if (wad[0] === 31 && wad[1] === 139) wad = new Uint8Array(await new Response(new Blob([wad]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-  const module = await WebAssembly.compile(await (await fetch('./doom.wasm')).arrayBuffer());
-  if (info.sound !== false) {
-    try { bank = doomBank(wad); }
-    catch { /* A game without playable audio can still run. */ }
-  }
-  return { module, wad, name: info.name, game: info.game, args: info.args };
+  return hosted = { module, wad, name: info.name, game: info.game, args: info.args, storage: hostStorage };
 }
-load().then(g => {
-  game = g;
-  $('say').textContent = game.name;
-  $('credit').hidden = game.game !== 'freedoom';
-  $('sound').parentElement.hidden = $('mute').hidden = !bank;
-  $('bar').hidden = true;
-  $('go').textContent = 'Play';
-  $('go').disabled = false;
-  $('go').focus({ preventScroll: true });
-}, error => {
-  $('say').textContent = error.message;
-  $('bar').hidden = true;
-  $('go').textContent = 'Retry';
-  $('go').disabled = false;
-});
+
+$('choose').onclick = () => $('file').click();
+$('file').onchange = () => {
+  const [file] = $('file').files;
+  $('file').value = '';
+  if (!file || !module) return;
+  prepare(async () => {
+    const local = await localGame(file);
+    return { ...local, module, args: info?.args, storage: gameStorage(local.scope) };
+  });
+};
+$('restore').onclick = () => { if (hosted) prepare(() => hosted); };
+prepare(fromHost);
 
 $('go').addEventListener('click', async () => {
-  if (!game) return location.reload();
+  if (!game) return prepare(fromHost);
   if (page) return;
   $('start').hidden = true;
   document.body.classList.add('playing');
   selectMode(display.enabled);
+  updateDisplay();
   canvas.focus();
   const keyboard = new Keyboard(), listeners = new AbortController(), { signal } = listeners;
-  let state, end;
+  let state, help, end;
   try {
     page = new Page();
-    const session = new TerminalSession(page), app = createDoom({ ...game, storage });
-    bindInput({ canvas, keyboard, menu: () => !state?.playing || state.menu, useText: () => selectMode(false), signal });
+    const session = new TerminalSession(page), app = createDoom(game);
+    bindInput({ canvas, keyboard, menu: () => help || !state?.playing || state.menu, useText: () => selectMode(false), signal });
     addEventListener('beforeunload', event => event.preventDefault(), { signal });
     $('leave').addEventListener('click', () => keyboard.event('f12', true), { signal });
     $('weapon').addEventListener('click', () => {
@@ -216,7 +295,13 @@ $('go').addEventListener('click', async () => {
     end = await runApp(session, app, {
       keyboard, display, link: { maxFPS: TICS }, blocks: 'sextant',
       sound: audio && doomSound(audio.service),
-      stats(s) { state = s.state; window.doomStats = s; },
+      stats(s) {
+        if (touch && (s.help !== help || s.state.menu !== state?.menu || s.state.map !== state?.map ||
+            s.state.playing !== state?.playing || s.state.paused !== state?.paused)) touchActions(s);
+        state = s.state;
+        help = s.help;
+        window.doomStats = s;
+      },
     });
   } catch (error) { end = { error }; }
   finally {
@@ -227,7 +312,7 @@ $('go').addEventListener('click', async () => {
     page = grid = bitmap = null;
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     document.body.classList.remove('playing');
-    $('say').textContent = end?.error ? `Game stopped. ${end.error.message}` : 'Thanks for playing.';
+    $('say').textContent = end?.error ? `Game stopped. ${end.error.message}` : '';
     $('go').textContent = 'Play again';
     $('start').hidden = false;
     $('go').focus({ preventScroll: true });

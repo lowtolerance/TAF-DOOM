@@ -11,114 +11,91 @@
   "@lowtolerance/taf/term/cp437": "./taf/term/cp437.js", "@lowtolerance/taf/term/width": "./taf/term/width.js",
   "node:string_decoder": "./shims.js", "node:events": "./shims.js", "node:fs": "./shims.js", "node:fs/promises": "./shims.js", "node:path": "./shims.js", "node:crypto": "./shims.js"
 } }</script>
-<style>
-:root { color-scheme: dark; --bg: #100f10; --ink: #fff1db; --ember: #ff653c; --line: #514239; --gold: #ffc65c; --dim: #c2b5a9; }
-* { box-sizing: border-box; min-width: 0; }
-[hidden] { display: none !important; }
-body { margin: 0; height: 100dvh; background: var(--bg); color: var(--ink); font: 15px/1.5 "DejaVu Sans Mono", Menlo, Consolas, monospace; }
-button, label { font: inherit; cursor: pointer; touch-action: manipulation; }
-button { color: inherit; background: #251f1d; border: 1px solid var(--line); min-height: 44px; padding: 0 12px; border-radius: 3px; }
-button:active { background: #60301e; }
-button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-button:disabled { color: var(--dim); background: var(--bg); cursor: default; }
-a { color: inherit; }
-#start {
-  min-height: 100%; display: grid; align-content: center; justify-content: center;
-  background: repeating-linear-gradient(0deg, transparent 0 3px, #05030444 3px 4px), radial-gradient(ellipse at 50% 12%, #53251a, var(--bg) 70%);
-  padding: max(20px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-}
-#start article { width: min(100%, 540px); margin: auto; }
-#badge { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 13px; font-weight: bold; letter-spacing: .08em; color: var(--gold); }
-#badge::after { content: ''; flex: 1; height: 12px; background: repeating-linear-gradient(-55deg, #ee562f 0 7px, transparent 7px 12px); }
-h1 { margin: 16px 0 20px; font: 1000 clamp(64px, 19vw, 124px)/.96 system-ui, sans-serif; letter-spacing: -.062em; text-shadow: 0 4px #a1371c, 0 8px #4c1b11; }
-#say { margin: 0 0 14px; overflow-wrap: anywhere; color: var(--dim); }
-progress { accent-color: var(--ember); width: 100%; }
-#options { display: flex; flex-wrap: wrap; gap: 8px 24px; }
-label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-input { margin: 0; width: 18px; height: 18px; accent-color: var(--ember); }
-#go { width: 100%; font-weight: bold; font-size: 18px; min-height: 54px; margin: 12px 0 20px; }
-#go:enabled, #fire { background: var(--ember); border-color: #ff9670; color: #150907; }
-#go:enabled:active, #fire:active { background: var(--gold); }
-#keys { margin: 0 0 18px; font-size: 14px; }
-small { display: block; color: var(--dim); font-size: 12px; }
-#stage, #tools, #pads { display: none; }
-.playing { display: flex; flex-direction: column; overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.playing #tools { display: flex; align-items: center; justify-content: center; gap: 6px; padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left)); }
-#tools button { font-size: 13px; padding-inline: clamp(4px, 1vw, 14px); border: none; background: transparent; }
-#tools button:is(:hover, :active, [aria-pressed=true]) { color: var(--gold); background: #251f1d; }
-#tools #leave { color: #ff9276; }
-#mode { min-width: 8ch; }
-#fullscreen { padding: 0 8px; min-width: 44px; }
-#fullscreen svg { display: block; margin: auto; }
-.playing #stage { display: grid; flex: 1; min-height: 0; place-items: center; container-type: size; background: #080707; }
-canvas { width: min(100cqw, 133.3333cqh); height: min(100cqh, 75cqw); outline: none; touch-action: none; }
-.touch.playing #pads { display: grid; grid-template-columns: repeat(2, minmax(0, 150px)); justify-content: space-between; gap: 12px; align-items: center; padding: 10px 14px max(14px, env(safe-area-inset-bottom)); }
-#stick { aspect-ratio: 1; width: 100%; border-radius: 50%; background: radial-gradient(circle, #602817, #251f1d 65%); border: 1px solid #bc5734; position: relative; }
-#stick i { position: absolute; width: 40%; height: 40%; left: 30%; top: 30%; border-radius: 50%; background: var(--ember); }
-#mid { grid-column: 1 / -1; order: -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-#mid button { padding: 0 2px; font-size: 14px; }
-#act { display: grid; gap: 8px; }
-#fire { height: clamp(64px, 22vw, 94px); font-size: 18px; font-weight: bold; }
-#stick, #pads button { touch-action: none; }
-@media (orientation: landscape) {
-  .touch.playing {
-    --rail: clamp(100px, 17vw, 170px);
-    --edge: max(6px, env(safe-area-inset-left), env(safe-area-inset-right));
-    --top: max(4px, env(safe-area-inset-top));
-    --bottom: max(8px, env(safe-area-inset-bottom));
-  }
-  .touch.playing #stage { margin-inline: calc(var(--rail) + var(--edge) + 6px); }
-  .touch.playing #pads { display: contents; }
-  .touch #stick, .touch #act, .touch #mid, .touch.playing #tools { position: absolute; width: var(--rail); }
-  .touch.playing #tools, .touch #mid { display: grid; grid-template-columns: repeat(2, 1fr); top: var(--top); padding: 0; }
-  .touch #tools button, .touch #mid button { font-size: clamp(11px, 1.7vw, 14px); min-width: 0; padding-inline: 0; }
-  .touch #mode:has(+ [hidden]) { grid-column: 1 / -1; }
-  .touch #tools, .touch #stick { left: var(--edge); }
-  .touch #act, .touch #mid { right: var(--edge); }
-  .touch #mute { grid-column: 1 / -1; }
-  .touch #stick, .touch #act { bottom: var(--bottom); }
-  .touch #stick { max-width: calc(100dvh - 156px - var(--top) - var(--bottom)); }
-  .touch #fire { height: clamp(44px, 20vh, 94px); }
-}
-@media (max-height: 540px) {
-  #start article { width: min(100%, 720px); }
-  h1 { font-size: 60px; margin: 6px 0 12px; }
-  #keys, #say { margin-bottom: 6px; }
-  #go { margin: 6px 0; min-height: 44px; }
-}
-</style>
+<link rel="stylesheet" href="./style.css">
 </head>
 <body>
-<section id="start">
+<section id="start" aria-label="Game launcher">
   <article>
-    <p id="badge">TAF 1.6 / BROWSER</p>
-    <h1>DOOM</h1>
-    <p id="say" role="status">Loading game data…</p>
-    <progress id="bar" value="0" max="1" aria-label="Loading game data"></progress>
-    <div id="options">
-      <label><input type="checkbox" id="pixels" checked>Use pixels instead of text</label>
-      <label><input type="checkbox" id="sound" checked>Sound</label>
+    <div id="cover">
+      <p id="badge"><b>TAF</b> 1.6</p>
+      <h1 aria-label="TAF-DOOM">
+        <svg viewBox="0 0 418 88" aria-hidden="true" fill="currentColor" fill-rule="evenodd">
+          <g transform="translate(10 1) skewX(-6)">
+            <path d="M0 0H73L91 18V68L73 86H0ZM26 20V66H59L65 60V26L59 20Z"/>
+            <path id="letter" d="M116 0H174L190 16V70L174 86H116L100 70V16ZM131 20L126 25V61L131 66H159L164 61V25L159 20Z"/>
+            <use href="#letter" x="99"/>
+            <path d="M298 0H329L351 34L373 0H405V86H379V38L355 72H347L324 38V86H298Z"/>
+          </g>
+        </svg>
+      </h1>
     </div>
-    <button id="go" disabled>Loading…</button>
-    <p id="keys">Use the arrows to walk and turn, A and D to strafe, F to fire and Space to open doors. Click the game to aim with the mouse. Press F1 for keys or Ctrl+X to leave.</p>
-    <small>Built on <a href="https://github.com/lowtolerance/TAF">TAF</a> with id Software’s GPL engine via <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a>.<span id="credit" hidden> Game data by <a href="https://freedoom.github.io">Freedoom</a>.</span></small>
+    <div id="setup">
+      <h2>Game file</h2>
+      <div id="game">
+        <div aria-live="polite"><strong id="name">Loading…</strong><span id="source"></span></div>
+        <button id="choose" disabled title="Choose a local IWAD up to 64 MiB" aria-describedby="privacy">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <path d="M2 19V5H9L11 7H20V11M2 19L5 11H22L19 19Z"/>
+          </svg>Browse
+        </button>
+        <input id="file" type="file" accept=".wad" hidden>
+      </div>
+      <progress id="bar" value="0" max="1" aria-label="Loading game data"></progress>
+      <small id="privacy">Local files stay in this browser.</small>
+      <button id="restore" hidden>Use host game</button>
+      <p id="say" role="status"></p>
+      <h2>Display</h2>
+      <label class="row">Scaling
+        <select id="scale">
+          <option value="corrected" data-short="4:3">Classic 4:3</option>
+          <option value="native" data-short="8:5">Native 8:5</option>
+          <option value="integer" data-short="Int">Integer 8:5</option>
+        </select>
+      </label>
+      <div id="options">
+        <label><input type="checkbox" id="pixels" checked>Pixels</label>
+        <label><input type="checkbox" id="crt">CRT</label>
+        <label hidden><input type="checkbox" id="sound" checked>Sound</label>
+      </div>
+      <button id="go" disabled>Loading…</button>
+    </div>
+    <div id="keys">
+      <div class="desktop">
+        <span><kbd>W S</kbd> Move</span><span><kbd>← →</kbd> Turn</span><span><kbd>A D</kbd> Strafe</span>
+        <span><kbd>F</kbd> Fire</span><span><kbd>Space</kbd> Use</span><span><kbd>F1</kbd> Keys</span>
+      </div>
+      <div class="mobile">Move with the pad. Drag to turn. Tap the screen to select a menu item.</div>
+    </div>
   </article>
+  <footer>Built with <a href="https://github.com/lowtolerance/TAF">TAF</a> and id Software’s GPL engine via <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a>.<span id="credit" hidden> Game data by <a href="https://freedoom.github.io">Freedoom</a>.</span></footer>
 </section>
 <nav id="tools" aria-label="Game controls">
-  <button id="mode" aria-label="Native pixels" aria-pressed="true">Pixels</button>
-  <button id="size" title="Cycle text resolution">Detail</button>
-  <button id="mute" aria-pressed="true" aria-label="Sound">Sound</button>
-  <button id="fullscreen" aria-label="Toggle fullscreen" hidden>
+  <button id="mode" aria-label="Native pixels" title="Switch between pixels and text" aria-pressed="true">Pixels</button>
+  <button id="size" title="Cycle text resolution" hidden>Detail</button>
+  <button id="aspect" title="Cycle display scaling">4:3</button>
+  <button id="filter" aria-label="CRT effect" title="Toggle CRT effect" aria-pressed="false">CRT</button>
+  <button id="mute" aria-pressed="true" aria-label="Sound" hidden>
+    <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M2 9H6L11 5V19L6 15H2Z"/><path class="on" d="M15 8Q19 12 15 16 M18 5Q25 12 18 19"/><path class="off" d="M15 9L21 15M21 9L15 15"/>
+    </svg>
+  </button>
+  <button id="fullscreen" aria-label="Toggle fullscreen" title="Toggle fullscreen" hidden>
     <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" viewBox="0 0 20 20"><path d="M2 7V2H7 M13 2H18V7 M18 13V18H13 M7 18H2V13"/></svg>
   </button>
-  <button id="leave">Leave</button>
+  <button id="leave" title="Leave game (Ctrl+X)">Leave</button>
 </nav>
 <main id="stage">
-  <canvas id="screen" tabindex="0" aria-label="Game. F1 for keys, Shift+Tab for controls."></canvas>
+  <div id="tube">
+    <canvas id="screen" tabindex="0" aria-label="Game. Click to aim with the mouse. F1 for keys, Shift+Tab for controls."></canvas>
+  </div>
 </main>
 <div id="pads">
   <div id="stick" role="group" aria-label="Move and turn"><i></i></div>
-  <div id="mid"><button data-key="escape">Menu</button><button data-key="tab">Map</button><button id="weapon">Weapon</button><button data-key="p">Pause</button></div>
+  <div id="mid">
+    <button data-key="escape">Menu</button><button data-key="tab" id="map">Map</button>
+    <button id="weapon">Weapon</button><button data-key="p" id="pause">Pause</button>
+    <button data-key="h" id="hud">HUD</button><button data-key="f1" id="help">Help</button>
+  </div>
   <div id="act"><button data-key=" " id="use">Use</button><button id="fire" data-key="ctrl">Fire</button></div>
 </div>
 <script type="module" src="./main.js"></script>

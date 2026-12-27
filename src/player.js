@@ -1,6 +1,7 @@
 // The TAF application: one caller playing one Doom.
 import { Doom, KEY, LEVEL, TICS, W, H } from './engine.js';
 import { BLOCKS, PixelSurface, QUALITY, Raster } from './pixels.js';
+import { paintOverlay } from './overlay.js';
 import { inks, menuDescription, overlay, panel, statusRow } from './text.js';
 
 // What each key does while playing. Letters also reach Doom as typed, so cheat codes work.
@@ -76,11 +77,15 @@ export function createPlayer(ui, engine, game) {
   }
 
   function present() {
-    // Exclusive bitmaps cannot carry separate text. Never obscure a message.
-    if (!pixels() || bar === 'row' || help || !state.playing || state.menu || state.map ||
-        state.paused || state.screen !== LEVEL || !frame || frame.lines.some(l => l.text.trim())) return false;
+    if (!pixels() || !frame) return false;
     raster ??= new Raster();
-    return display.present(raster.convert(frame, W, H, gamma));
+    const image = raster.convert(frame, W, H, gamma);
+    if (state.playing && state.screen === LEVEL && !help && !state.menu && !state.map &&
+        !state.paused && bar !== 'row' && !frame.lines.length) return display.present(image);
+    // Compose before handing off the exclusive bitmap. Never send partial
+    // overlays or let text from an unsupported prompt disappear.
+    if (!paintOverlay(image, frame, state, { game, help: help && HELP, bar, cruise })) return false;
+    return display.present({ ...image, overlay: true });
   }
 
   function cancel() {

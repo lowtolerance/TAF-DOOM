@@ -17,14 +17,14 @@ const NAMES = {
     M_EPI1: 'Knee-Deep in the Dead', M_EPI2: 'The Shores of Hell', M_EPI3: 'Inferno', M_EPI4: 'Thy Flesh Consumed' },
 };
 const TITLES = new Set(['M_DOOM', 'M_NEWG', 'M_SKILL', 'M_EPISOD', 'M_OPTTTL', 'M_LOADG', 'M_SAVEG', 'M_SVOL']);
-const WEAPONS = ['Fist', 'Pistol', 'Shotgun', 'Chaingun', 'Rockets', 'Plasma', 'BFG 9000', 'Chainsaw', 'Super Shotgun'];
+export const WEAPONS = ['Fist', 'Pistol', 'Shotgun', 'Chaingun', 'Rockets', 'Plasma', 'BFG 9000', 'Chainsaw', 'Super Shotgun'];
 const SHORT = ['Fist', 'Pst', 'SG', 'CG', 'RL', 'Pls', 'BFG', 'Saw', 'SSG'];
 
 const paint = (color, index) => ({ color, index });
 const INK = {
-  red: paint(rgb(255, 99, 75), 9), dark: paint(rgb(22, 15, 16), 0), edge: paint(rgb(151, 41, 31), 1), text: paint(rgb(235, 224, 211), 7),
-  bright: paint(rgb(255, 255, 255), 15), gold: paint(rgb(255, 201, 88), 11), quiet: paint(rgb(179, 158, 146), 7),
-  green: paint(rgb(149, 227, 124), 10), blue: paint(rgb(135, 182, 255), 14),
+  red: paint(rgb(255, 105, 82), 9), dark: paint(rgb(9, 19, 30), 0), edge: paint(rgb(255, 151, 78), 1), text: paint(rgb(249, 244, 229), 7),
+  bright: paint(rgb(255, 255, 255), 15), gold: paint(rgb(255, 201, 88), 11), quiet: paint(rgb(184, 207, 219), 7),
+  green: paint(rgb(109, 231, 206), 10), blue: paint(rgb(135, 182, 255), 14),
 };
 /** Colors for this terminal: exact, or one of the classic 16. */
 export const inks = classic => Object.fromEntries(Object.entries(INK).map(([k, v]) => [k, classic ? v.index : v.color]));
@@ -61,9 +61,9 @@ export function panel(s, rows, ink, { classic = ink.dark === 0, foot = '', wide 
   if (!classic) dim(s, x + 1, y + 1, w, h, 0.4);
   s.fill(x, y, w, h, ' ', { bg: ink.dark });
   if (frame) {
-    s.box(x, y, w, h, { fg: ink.red, bg: ink.dark }, { kind: classic ? 'double' : 'heavy', fillInside: false });
+    s.box(x, y, w, h, { fg: classic ? ink.red : ink.edge, bg: ink.dark }, { kind: classic ? 'double' : 'heavy', fillInside: false });
     if (heading) middle(y, ` ${heading} `, ink.gold, true);
-    if (foot) middle(y + h - 1, ` ${foot} `, ink.text);
+    if (foot) middle(y + h - 1, ` ${foot} `, classic ? ink.text : ink.green);
   }
   const pad = inner >= 18 ? 1 : 0, marker = on < 0 ? 0 : inner >= 12 ? 2 : 1;
   rows.slice(top, top + room).forEach((r, i) => {
@@ -71,7 +71,7 @@ export function panel(s, rows, ink, { classic = ink.dark === 0, foot = '', wide 
     if (r.title) return middle(at, r.text, r.quiet ? ink.quiet : ink.gold, true);
     if (r.on) {
       s.fill(left, at, inner, 1, ' ', { bg });
-      s.put(left + pad, at, classic ? '>' : '►', { fg: ink.gold, bg });
+      s.put(left + pad, at, classic ? '>' : '►', { fg: classic ? ink.gold : ink.dark, bg });
     }
     const space = inner - pad * 2 - marker;
     const keep = Math.min(strWidth(r.text), Math.ceil(space / 2));
@@ -79,8 +79,8 @@ export function panel(s, rows, ink, { classic = ink.dark === 0, foot = '', wide 
     const limit = space - strWidth(value) - (value ? 1 : 0);
     // Show the insertion point when the typed save name exceeds the slot.
     const label = r.slot && r.on && limit > 0 ? r.text.slice(-limit) : r.text;
-    s.put(left + pad + marker, at, fitText(label, limit, ink), { fg: r.on ? ink.bright : ink.text, bg, at: r.on ? BOLD : 0 });
-    if (value) s.put(left + inner - pad - strWidth(value), at, value, { fg: ink.gold, bg });
+    s.put(left + pad + marker, at, fitText(label, limit, ink), { fg: r.on ? (classic ? ink.bright : ink.dark) : ink.text, bg, at: r.on ? BOLD : 0 });
+    if (value) s.put(left + inner - pad - strWidth(value), at, value, { fg: classic ? ink.gold : r.on ? ink.dark : ink.green, bg });
   });
 }
 
@@ -132,8 +132,8 @@ export function menuDescription(lines = [], game) {
   return [title + '.', item.text, value].filter(Boolean).join(' ');
 }
 
-const clock = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
-const levelName = s => s.commercial ? `MAP${String(s.level).padStart(2, '0')}` : `E${s.episode}M${s.level}`;
+export const clock = n => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+export const levelName = s => s.commercial ? `MAP${String(s.level).padStart(2, '0')}` : `E${s.episode}M${s.level}`;
 
 /** Reserve room for vitals, ammo and key colors before adding level statistics. */
 export function statusRow(s, y, st, ink, extra = '') {
