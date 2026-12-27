@@ -34,7 +34,7 @@ export function fit(cols, rows) {
  */
 export function createDoom({ module, wad, name, game = 'freedoom', storage, args, clock = () => performance.now() }) {
   return async function doom(ui) {
-    const { keyboard, sound, link, colors, stats } = ui.services, classic = colors === 16, ink = inks(classic);
+    const { keyboard, sound, link, colors, stats } = ui.services, classic = colors === 16 || ui.capabilities?.encoding === 'cp437' || ui.capabilities?.color === 16, ink = inks(classic);
     const engine = new Doom({ module, wad, name, args, sound, storage: typeof storage === 'function' ? storage(ui) : storage });
     const surface = new PixelSurface();
     let blocks = BLOCKS.includes(ui.services.blocks) ? ui.services.blocks : 'quadrant';
@@ -42,6 +42,7 @@ export function createDoom({ module, wad, name, game = 'freedoom', storage, args
     let state = engine.state, shown = '', quality = 1, calm = 0, waiting = 0, sent = 0, answered = false;
     let heard = 0, due = clock(), queue = [], frame = null, painted = 0, skipped = 0;
     const down = new Map();
+    let lastPaint = -Infinity;
 
     const classicBar = () => bar === 'doom' || bar === 'auto' && ui.cols >= 132 && ui.rows >= 40;
     function area() {
@@ -136,7 +137,11 @@ export function createDoom({ module, wad, name, game = 'freedoom', storage, args
         }
         if (queue.length) { frame = queue.shift(); fresh = true; }
       }
-      if (fresh && frame && ready()) paint();
+      const fps = link?.maxFPS ?? ui.capabilities?.maxFPS ?? TICS;
+      if (fresh && frame && (fps >= TICS || now - lastPaint >= 1000 / fps - 1) && ready()) {
+        paint();
+        lastPaint = now;
+      }
       stats?.({ painted, skipped, quality, state, blocks });
 
       now = clock();

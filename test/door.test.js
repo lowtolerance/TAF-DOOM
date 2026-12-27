@@ -35,7 +35,10 @@ test('the door serves callers of different kinds from one process', async () => 
     await sleep(1800);
     const text = g => String.fromCodePoint(...[...g.last.ch].slice(-80).map(c => c || 32));
     assert.match(text(got.a), /100%.*E1M1/); assert.match(text(got.b), /100%.*E1M1/);
+    child.send({ t: 'link', id: 'b', maxFPS: 4 });
+    const other = got.b.frames;
     const before = got.a.frames; await sleep(1000);
+    assert.ok(got.b.frames - other > 0 && got.b.frames - other <= 7, 'separate caller pacing');
     assert.ok(got.a.frames - before > 25, `${got.a.frames - before} frames`);
     child.send({ t: 'press', id: 'a', name: 'ctrl', down: true }); await sleep(200); child.send({ t: 'press', id: 'a', name: 'ctrl', down: false }); await sleep(300);
     assert.ok(got.a.plays > 0 && got.a.clips > 0); 

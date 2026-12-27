@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { createServer } from 'node:net';
+import { makeCaps } from '@lowtolerance/taf/term/caps';
 import { Disconnected } from '@lowtolerance/taf/session';
 import { stdioTransport } from '@lowtolerance/taf/transport/stdio';
 import { telnetTransport } from '@lowtolerance/taf/transport/telnet';
@@ -17,6 +18,7 @@ const usage = `Usage: taf-doom [game.wad] [options]
   --warp <level>    start on a level: "1 1" for E1M1, "7" for MAP07
   --skill <1-5>     how hard, with --warp
   --blocks <kind>   half, quadrant (default) or sextant (sharpest, if your font has it)
+  --detect          negotiate key releases before gameplay
   --ansi            classic BBS terminal: 16 colors and CP437 blocks
   --no-sound        play without sound
   --saves <dir>     where saved games go (default: saves)
@@ -25,7 +27,7 @@ const usage = `Usage: taf-doom [game.wad] [options]
   --web [port]      play in the browser (default port 3666)`;
 let parsed;
 try {
-  parsed = parseArgs({ allowPositionals: true, options: { warp: { type: 'string' }, skill: { type: 'string' }, blocks: { type: 'string', default: 'quadrant' }, ansi: { type: 'boolean' }, 'no-sound': { type: 'boolean' },
+  parsed = parseArgs({ allowPositionals: true, options: { detect: { type: 'boolean' }, warp: { type: 'string' }, skill: { type: 'string' }, blocks: { type: 'string', default: 'quadrant' }, ansi: { type: 'boolean' }, 'no-sound': { type: 'boolean' },
     saves: { type: 'string', default: 'saves' }, telnet: { type: 'boolean' }, web: { type: 'boolean' }, host: { type: 'string', default: '127.0.0.1' }, help: { type: 'boolean', short: 'h' } } });
 } catch (error) { console.error(`${error.message}\n\n${usage}`); process.exit(2); }
 const { values: flags, positionals } = parsed;
@@ -33,7 +35,7 @@ if (flags.help) { console.log(usage); process.exit(); }
 if (!BLOCKS.includes(flags.blocks)) { console.error(`--blocks takes ${BLOCKS.join(', ')}.`); process.exit(2); }
 const port = Number(positionals.find(p => /^\d+$/.test(p))) || (flags.web ? 3666 : 2323), path = positionals.find(p => !/^\d+$/.test(p));
 const args = [...(flags.warp ? ['-warp', ...flags.warp.split(/[\s,]+/)] : []), ...(flags.skill ? ['-skill', flags.skill] : [])];
-const services = { blocks: flags.blocks, ...(flags.ansi && { colors: 16 }) };
+const services = { detect: flags.detect, blocks: flags.blocks, ...(flags.ansi && { colors: 16 }) };
 
 try {
   if (flags.web) await (await import('./web.js')).serve({ port, host: flags.host, path });
@@ -45,7 +47,7 @@ try {
       finally { transport.close(); }
     })).listen(port, flags.host, () => console.log(`Doom is answering at telnet ${flags.host} ${port}`));
   } else {
-    const game = loadGame(path), terminal = stdioTransport();
+    const game = loadGame(path), terminal = stdioTransport(flags.ansi ? { caps: makeCaps('ansi') } : {});
     // This player sits at the machine, so its speakers are the right ones. Telnet callers never get this.
     const audio = flags['no-sound'] ? null : createLocalAudio({ bank: doomBank(game.wad) });
     const doom = createDoom({ module: loadEngine(), ...game, args, storage: () => folderStorage(flags.saves) });

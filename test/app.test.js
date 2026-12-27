@@ -33,7 +33,7 @@ test('plain keys walk, turn and shoot, and Ctrl+X leaves', async () => {
 });
 
 test('kitty key releases stop you when you let go', async () => {
-  await call({}, async (t, seen) => {
+  await call({ caps: makeCaps('modern', { kittyKeyboard: true }) }, async (t, seen) => {
     assert.ok(seen.text.includes('\x1b[>11u'));
     t.send(Buffer.from('\x1b[119;1:1u')); await sleep(300); t.send(Buffer.from('\x1b[119;1:3u')); await sleep(2200); // Doom slides to a stop
     const a = seen.stats.state.x; await sleep(300);
