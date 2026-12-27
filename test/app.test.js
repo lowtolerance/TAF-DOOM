@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { TerminalSession } from '@lowtolerance/taf/session';
+import { runApp } from '@lowtolerance/taf/runtime';
 import { MemoryTransport } from '@lowtolerance/taf/transport/memory';
 import { makeCaps } from '@lowtolerance/taf/term/caps';
 import { Screen, rgb } from '@lowtolerance/taf/term/screen';
@@ -92,5 +94,34 @@ test('the live engine presents pixel gameplay and returns to readable help and b
     t.send('\x18');
     assert.equal((await done).reason, 'left');
     assert.ok(retired >= 2);
+  } finally { t.close(); await done.catch(() => {}); }
+});
+
+test('embedded TAF simulation drives the engine, recovers from blur and announces a real menu', async () => {
+  const t = new MemoryTransport({ cells: true, cols: 80, rows: 25 });
+  let grid, description = '', latest;
+  t.write = snapshot => { grid = snapshot; return true; };
+  const session = new TerminalSession(t, { keyPhases: true,
+    onSemantics: items => { description = items.map(item => item.label).join(' '); } });
+  const app = createDoom({ module: loadEngine(), ...loadGame(), args: ['-warp', '1', '1', '-nomonsters'] });
+  const done = runApp(session, app, { stats: s => { latest = s; } });
+  async function until(check) {
+    const deadline = performance.now() + 6000;
+    while (!check() && performance.now() < deadline) await Promise.race([sleep(25), done.then(() => { throw Error('unexpected exit'); })]);
+    assert.ok(check(), description);
+  }
+  try {
+    await until(() => latest?.ticks > 3 && grid?.actionRevision && description.includes('Health'));
+    const x = latest.state.x;
+    t.send({ name: 'char', ch: 'w', phase: 'press', actionRevision: grid.actionRevision });
+    await until(() => latest.state.x > x + 20);
+    t.send({ name: 'cancel', phase: 'cancel', actionRevision: grid.actionRevision });
+    t.send({ name: 'escape' });
+    await until(() => latest.state.menu && description.includes('New Game'));
+    t.resize(44, 16);
+    t.send({ name: 'f1' });
+    await until(() => grid.cols === 44 && description.includes('Keyboard help'));
+    t.send({ name: 'f12' });
+    assert.deepEqual(await done, { reason: 'left' });
   } finally { t.close(); await done.catch(() => {}); }
 });

@@ -64,7 +64,7 @@ export function createPlayer(ui, engine, game) {
     // When an overlay or a packet budget forces text, keep health legible
     // even if the underlying pixel frame includes its own status bar.
     const small = ui.cols < 132 || ui.rows < 40;
-    const row = state.screen === LEVEL && (bar === 'row' || bar === 'auto' && small) && bar !== 'off' && ui.rows > 1 ? 1 : 0;
+    const row = state.screen === LEVEL && (bar === 'row' || bar === 'auto' && small) && ui.rows > 1 ? 1 : 0;
     const at = { ...fit(ui.cols, ui.rows - row), row };
     s.clear({ bg: classic ? 0 : ink.dark });
     if (!frame) return;

@@ -11,6 +11,7 @@ import { playView } from '../src/view.js';
 import { Keyboard } from '../src/keyboard.js';
 import { Raster } from '../src/pixels.js';
 import { play } from '../src/host.js';
+import { terminalDisplay } from '../src/display.js';
 
 function fixture() {
   const state = { screen: LEVEL, menu: false, playing: true, episode: 1, level: 1,
@@ -190,4 +191,30 @@ test('reduced motion skips the remaining frames of a wipe without skipping engin
   ui.services.link.reducedMotion = false;
   p.step(); p.step(); p.step();
   assert.equal(calls, 3);
+});
+
+test('rejected images back off per caller, then retry on timeout or a geometry change', () => {
+  const t = new MemoryTransport();
+  t.caps.kittyGraphics = true;
+  const session = new TerminalSession(t, { linkBytesPerSecond: 64 });
+  let now = 0;
+  const video = terminalDisplay(session, t, 'auto', () => now);
+  const frame = new Raster().convert(fixture().frame, W, H);
+  try {
+    for (let i = 0; i < 20; i++) {
+      frame.pixels[0] = i;
+      assert.equal(video.display.present(frame), false);
+      video.display.invalidate();
+      now += 50;
+    }
+    assert.equal(video.report().fallback, 1);
+    assert.equal(video.report().deferred, 19);
+    now = 2000;
+    assert.equal(video.display.present(frame), false);
+    assert.equal(video.report().fallback, 2);
+    t.resize(100, 30);
+    assert.equal(video.display.present(frame), false);
+    assert.equal(video.report().fallback, 3);
+    assert.equal(t.take().length, 0);
+  } finally { video.close(); session.close(); }
 });
