@@ -14,9 +14,20 @@ test('the door serves callers of different kinds from one process', async () => 
   let taking = true;
   try {
     await new Promise((ok, no) => {
-      child.once('error', no);
+      const timer = setTimeout(() => {
+        child.kill();
+        no(new Error('DOOM door did not become ready within 30 seconds'));
+      }, 30_000);
+      const failed = error => { clearTimeout(timer); no(error); };
+      const exited = (code, signal) => failed(new Error('DOOM door exited before ready (' + (signal ?? code) + '). Check the engine and installed IWAD.'));
+      child.once('error', failed);
+      child.once('exit', exited);
       child.on('message', m => {
-        if (m.t === 'ready') return ok();
+        if (m.t === 'ready') {
+          clearTimeout(timer);
+          child.off('exit', exited);
+          return ok();
+        }
         const g = got[m.id];
         if (m.t === 'frame') { g.frames++; g.last = m; if (m.id !== 'a' || taking) child.send({ t: 'shown', id: m.id }); }
         if (m.t === 'probe') child.send({ t: 'heard', id: m.id });
@@ -72,5 +83,14 @@ test('the door serves callers of different kinds from one process', async () => 
     assert.equal(got.b.end.reason, 'left');
     child.send({ t: 'close', id: 'a' }); await sleep(200);
     assert.equal(got.a.end.reason, 'closed');
-  } finally { child.disconnect(); await new Promise(r => child.once('exit', r)); rmSync(saves, { recursive: true, force: true }); }
+  } finally {
+    if (child.pid && child.exitCode == null && child.signalCode == null) {
+      const done = new Promise(resolve => child.once('exit', resolve));
+      const kill = setTimeout(() => child.kill(), 5000);
+      if (child.connected) child.disconnect();
+      await done;
+      clearTimeout(kill);
+    }
+    rmSync(saves, { recursive: true, force: true });
+  }
 });
