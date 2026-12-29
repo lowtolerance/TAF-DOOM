@@ -1,3 +1,4 @@
+import {graphicsMode} from '@lowtolerance/taf/term/bitmap';
 import { closeSync, fstatSync, openSync, readSync, readdirSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,7 +41,7 @@ export function picker(files, transport, link, classic) {
   function draw() {
     if (!dirty || link.busy || done) return;
     dirty = false;
-    const s = new Screen(transport.cols, transport.rows), ink = inks(classic);
+    const s = new Screen(transport.cols, transport.rows), ink = inks(classic, {...transport.caps, graphicsMode:graphicsMode(transport.caps,'auto')});
     s.clear({ bg: ink.dark, fg: ink.text });
     s.hideCursor();
     panel(s, [

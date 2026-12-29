@@ -51,7 +51,7 @@ export function createDoom({ module, wad, name, game = 'freedoom', storage, args
 export function createPlayer(ui, engine, game) {
   const { keyboard, display, link, colors } = ui.services;
   const classic = colors === 16 || ui.capabilities?.encoding === 'cp437' || ui.capabilities?.color === 16;
-  const ink = inks(classic), surface = new PixelSurface();
+  const ink = inks(classic, ui.capabilities), surface = new PixelSurface();
   let blocks = BLOCKS.includes(ui.services.blocks) ? ui.services.blocks : 'quadrant';
   let gamma = classic ? 1.5 : 1.3, bar = 'auto', help = false, page = 0, cruise = false;
   let presses = 0;

@@ -1,3 +1,4 @@
+import {graphicsMode} from '@lowtolerance/taf/term/bitmap';
 // One match owns one WASM world. A terminal can fall behind on frames
 // without stopping the other caller or advancing a second copy of the map.
 import { Screen } from '@lowtolerance/taf/term/screen';
@@ -60,7 +61,7 @@ export class DuelInput {
 }
 
 function view({ transport, video, classic, link, blocks }) {
-  const ink = inks(classic), cells = new PixelSurface(), raster = new Raster();
+  const ink = inks(classic, {...transport.caps, graphicsMode:graphicsMode(transport.caps,'auto')}), cells = new PixelSurface(), raster = new Raster();
   let screen, preview, credit = TICS, probes = 0, sent = 0, lastHeard = 0;
   function grid() {
     if (!screen || screen.cols !== transport.cols || screen.rows !== transport.rows) {

@@ -27,7 +27,15 @@ const INK = {
   green: paint(rgb(109, 231, 206), 10), blue: paint(rgb(135, 182, 255), 14),
 };
 /** Colors for this terminal: exact, or one of the classic 16. */
-export const inks = classic => Object.fromEntries(Object.entries(INK).map(([k, v]) => [k, classic ? v.index : v.color]));
+import {tier} from './chrome.js'
+const indexed = {red:210,dark:233,edge:209,text:230,bright:231,gold:221,quiet:152,green:79,blue:111};
+export function inks(classic, caps) {
+  const level = tier(caps);
+  if (!classic && level === 1) return {...indexed};
+  const colors = Object.fromEntries(Object.entries(INK).map(([k,v]) => [k,classic ? v.index : v.color]));
+  if (!classic && level === 3) colors.gold = rgb(255,224,140);
+  return colors;
+}
 
 const fitText = (text, width, ink) => {
   const value = truncate(text, width);
