@@ -1,3 +1,5 @@
+import { indexedRGB } from '@lowtolerance/taf/term/palette';
+import { paintPalette } from '@lowtolerance/taf/term/palette-fit';
 // A pixel surface for TAF: draw any picture on the cell grid, fast enough for a 35 fps game.
 //
 // A cell holds one character and two colors. Each cell's pixels are sorted into two groups, and it
@@ -21,28 +23,6 @@ export const BLOCKS = Object.keys(SHAPES);
 export const QUALITY = [
   { tolerance: 0, step: 1 }, { tolerance: 7, step: 4 }, { tolerance: 13, step: 8 }, { tolerance: 22, step: 12 }, { tolerance: 34, step: 20 },
 ];
-
-// ---- classic terminals: 16 colors, 8 backgrounds, and shading with ░▒▓ ----
-const VGA = [[0, 0, 0], [170, 0, 0], [0, 170, 0], [170, 85, 0], [0, 0, 170], [170, 0, 170], [0, 170, 170], [170, 170, 170],
-  [85, 85, 85], [255, 85, 85], [85, 255, 85], [255, 255, 85], [85, 85, 255], [255, 85, 255], [85, 255, 255], [255, 255, 255]];
-const apart = (r, g, b, c) => 3 * (r - c[0]) ** 2 + 5 * (g - c[1]) ** 2 + 2 * (b - c[2]) ** 2;
-let classic;
-function classicTable() { // 4096 colors -> the closest character and color pair
-  if (classic) return classic;
-  const mixes = [];
-  for (let bg = 0; bg < 8; bg++) for (let fg = 0; fg < 16; fg++) for (const [ch, part] of [['█', 1], ['▓', 0.7], ['▒', 0.45], ['░', 0.22]]) {
-    if (part === 1 ? bg : fg === bg) continue;
-    const spread = part === 1 ? 0 : apart(...VGA[fg], VGA[bg]) * 0.035; // prefer colors that blend
-    mixes.push({ ch, fg, bg, c: VGA[fg].map((v, i) => Math.sqrt(v * v * part + VGA[bg][i] ** 2 * (1 - part))), spread });
-  }
-  const pick = (list, r, g, b) => { let best, least = Infinity; for (const m of list) { const e = apart(r, g, b, m.c) + m.spread; if (e < least) { least = e; best = m; } } return best; };
-  const solid = VGA.map((c, i) => ({ fg: i, c, spread: 0 }));
-  classic = Array.from({ length: 4096 }, (_, i) => {
-    const c = [i >> 8, i >> 4 & 15, i & 15].map(v => v * 17);
-    return { mix: pick(mixes, ...c), any: pick(solid, ...c).fg, dark: pick(solid.slice(0, 8), ...c).fg };
-  });
-  return classic;
-}
 
 export class PixelSurface {
   #key; #xs; #ys; #n = 0; #r; #g; #b; #mask; #fg; #bg; #light = new Float32Array(768); #palette; #gamma;
@@ -84,15 +64,15 @@ export class PixelSurface {
    * picture: { pixels, palette, width, height }, where palette.raw holds b, g, r, unused for each color.
    * at: the cells to fill, { x, y, w, h }. Returns how many cells changed.
    */
-  draw(screen, { pixels, palette, width, height }, at, { blocks = 'quadrant', classic = false, quality = 1, gamma = 1 } = {}) {
-    const shape = SHAPES[classic ? 'half' : blocks] ?? SHAPES.quadrant, { across, down, chars } = shape, size = across * down;
-    this.#layout(width, height, at.w, at.h, shape, classic);
+  draw(screen, { pixels, palette, width, height }, at, { blocks = 'quadrant', classic = false, indexed = false, quality = 1, gamma = 1 } = {}) {
+    const shape = SHAPES[classic ? 'quadrant' : blocks] ?? SHAPES.quadrant, { across, down, chars } = shape, size = across * down;
+    this.#layout(width, height, at.w, at.h, shape, classic ? 16 : indexed ? 256 : 0);
     if (palette !== this.#palette || gamma !== this.#gamma) {
       this.#palette = palette; this.#gamma = gamma;
       for (let i = 0; i < 256; i++) for (let k = 0; k < 3; k++) this.#light[i * 3 + k] = (255 * (palette.raw[i * 4 + 2 - k] / 255) ** (1 / gamma)) ** 2;
     }
     this.#sample(pixels, width, across, at.w, at.h, down);
-    if (classic) return this.#classic(screen, at);
+    if (classic || indexed) return paintPalette(screen, at, this.#r, this.#g, this.#b, chars, size, classic, this.#mask, this.#fg, this.#bg);
     const R = this.#r, G = this.#g, B = this.#b, M = this.#mask, F = this.#fg, K = this.#bg;
     const { tolerance, step } = QUALITY[Math.max(0, Math.min(QUALITY.length - 1, quality))];
     const keep = 3 * tolerance * tolerance, flat = 40 + keep;
@@ -151,29 +131,15 @@ export class PixelSurface {
     return changed;
   }
 
-  #classic(screen, at) {
-    const table = classicTable(), R = this.#r, G = this.#g, B = this.#b;
-    const look = (r, g, b) => table[Math.min(15, Math.round(r / 17)) << 8 | Math.min(15, Math.round(g / 17)) << 4 | Math.min(15, Math.round(b / 17))];
-    for (let n = 0; n < this.#n; n++) {
-      const t = 2 * n, u = t + 1, x = at.x + n % at.w, y = at.y + Math.floor(n / at.w);
-      const gap = apart(R[t], G[t], B[t], [R[u], G[u], B[u]]);
-      const { mix } = look((R[t] + R[u]) / 2, (G[t] + G[u]) / 2, (B[t] + B[u]) / 2);
-      if (gap > 9000) { // the halves differ enough to be worth two solid colors
-        const a = look(R[t], G[t], B[t]), b = look(R[u], G[u], B[u]);
-        const up = apart(R[t], G[t], B[t], VGA[a.any]) + apart(R[u], G[u], B[u], VGA[b.dark]);
-        const over = apart(R[t], G[t], B[t], VGA[a.dark]) + apart(R[u], G[u], B[u], VGA[b.any]);
-        const blend = apart(R[t], G[t], B[t], mix.c) + apart(R[u], G[u], B[u], mix.c);
-        if (Math.min(up, over) < blend) { screen.set(x, y, up <= over ? '▀' : '▄', up <= over ? a.any : b.any, up <= over ? b.dark : a.dark); continue; }
-      }
-      screen.set(x, y, mix.ch, mix.fg, mix.bg);
-    }
-    return this.#n;
-  }
+
 }
 
 /** Darken cells already on the screen, to put text over a picture. */
 export function dim(screen, x, y, w, h, by = 0.35) {
-  const shade = c => isRGB(c) ? rgb((c >> 16 & 255) * by, (c >> 8 & 255) * by, (c & 255) * by) : c > 7 ? 8 : 0;
+  const shade = c => {
+    if (c >= 16 && c <= 255) c = indexedRGB(c);
+    return isRGB(c) ? rgb((c >> 16 & 255) * by, (c >> 8 & 255) * by, (c & 255) * by) : c > 7 ? 8 : 0;
+  };
   for (let j = Math.max(0, y); j < Math.min(screen.rows, y + h); j++) for (let i = Math.max(0, x); i < Math.min(screen.cols, x + w); i++) {
     const { ch, fg, bg } = screen.get(i, j);
     screen.set(i, j, ch, shade(fg), shade(bg));

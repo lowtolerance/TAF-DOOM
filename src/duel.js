@@ -107,7 +107,7 @@ function view({ transport, video, classic, link, blocks }) {
         const s = grid(), { state, opponent, time, countdown, flash } = info;
         const row = s.rows > 1 ? 1 : 0;
         cells.draw(s, { ...frame, width: W, height: H }, fit(s.cols, s.rows - row),
-          { blocks, classic, quality: fps <= 8 ? 3 : 1, gamma: classic ? 1.5 : 1.3 });
+          { blocks, classic, indexed: transport.caps?.color === 256, quality: fps <= 8 ? 3 : 1, gamma: classic ? 1.5 : 1.3 });
         const score = state.frags + '/' + state.rivalFrags;
         const hp = Math.max(0, state.health), ammo = state.ammo < 0 ? '-' : state.ammo;
         const label = state.scores

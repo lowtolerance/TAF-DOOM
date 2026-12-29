@@ -69,7 +69,7 @@ export function createPlayer(ui, engine, game) {
     const at = { ...fit(ui.cols, ui.rows - row), row };
     s.clear({ bg: classic ? 0 : ink.dark });
     if (!frame) return;
-    surface.draw(s, { ...frame, width: W, height: row && (state.map || shown === 10) ? H - 32 : H }, at, { blocks, classic, quality, gamma });
+    surface.draw(s, { ...frame, width: W, height: row && (state.map || shown === 10) ? H - 32 : H }, at, { blocks, classic, indexed: ui.capabilities?.color === 256, quality, gamma });
     if (row) statusRow(s, ui.rows - 1, state, ink, cruise ? 'running' : state.demo ? 'demo: press Esc' : '');
     overlay(s, frame, state, ink, { classic, game, area: at, small: at.w < 132, help });
     if (help) panel(s, HELP, ink, { classic, wide: 38, foot: 'Esc to close', page });
