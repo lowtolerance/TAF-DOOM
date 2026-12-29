@@ -875,7 +875,10 @@ void G_DuelTick(const unsigned int inputs[MAXPLAYERS])
         // Use the same turn acceleration and running speeds as G_BuildTiccmd.
         if (!turn) held[i] = 0;
         else if (held[i] < SLOWTURNTICS) ++held[i];
-        cmd->angleturn = turn * angleturn[held[i] < SLOWTURNTICS ? 2 : 1];
+        // Bits 16..31 carry signed relative motion for this seat and tic.
+        // Apply the same horizontal scale as G_BuildTiccmd at default sensitivity.
+        const int dx = (int16_t)(mask >> 16);
+        cmd->angleturn = turn * angleturn[held[i] < SLOWTURNTICS ? 2 : 1] - dx * 8;
         if (mask & FIRE) cmd->buttons |= BT_ATTACK;
         if (mask & USE) cmd->buttons |= BT_USE;
         if (weapon) cmd->buttons |= BT_CHANGE | ((weapon - 1) << BT_WEAPONSHIFT);

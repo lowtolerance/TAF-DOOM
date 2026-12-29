@@ -190,6 +190,12 @@ export function createDoorServer({ module, game, catalog, defaultPath, send, cre
         menu?.resize();
         duel?.refresh();
       } else if (t === 'cancel') { keyboard.reset(); duel?.cancel(); }
+      else if (t === 'motion') {
+        clock();
+        if (menu || link.paused || !Number.isSafeInteger(message.dx) || Math.abs(message.dx) > 2048) return;
+        if (duel) duel.move(message.dx);
+        else keyboard.move(message.dx);
+      }
       else if (t === 'press' || t === 'key') {
         clock();
         // Ignore gameplay during an interruption, but always let a caller leave.

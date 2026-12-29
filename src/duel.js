@@ -20,12 +20,16 @@ export class DuelInput {
   held = new Map();
   pulse = 0;
   weapon = 0;
-  clear() { this.held.clear(); this.pulse = this.weapon = 0; }
+  dx = 0;
+  move(dx) {
+    if (Number.isSafeInteger(dx)) this.dx = Math.max(-2048, Math.min(2048, this.dx + dx));
+  }
+  clear() { this.held.clear(); this.dx = this.pulse = this.weapon = 0; }
   // A browser may already be holding a movement key at the starting bell.
   // A press-only tap made during the countdown must not fire later.
   warmup() {
     for (const [name, life] of this.held) if (life !== Infinity) this.held.delete(name);
-    this.pulse = this.weapon = 0;
+    this.dx = this.pulse = this.weapon = 0;
   }
   key(name, down) {
     if (/^[1-7]$/.test(name)) {
@@ -44,8 +48,8 @@ export class DuelInput {
     this.held.set(name, down ? Infinity : mask === 128 ? 1 : mask === 4 || mask === 8 ? 3 : 5);
   }
   take() {
-    let mask = this.pulse | (this.weapon << 8);
-    this.pulse = this.weapon = 0;
+    let mask = this.pulse | (this.weapon << 8) | (this.dx << 16);
+    this.dx = this.pulse = this.weapon = 0;
     for (const [name, life] of this.held) {
       mask |= keys.get(name);
       if (life <= 1) this.held.delete(name);
@@ -328,6 +332,9 @@ export function createDuels({ module, game, now, observe }) {
       }, 120000);
     }
     return {
+      move(dx) {
+        if (!p.card && !p.closed && !p.link.paused) p.input.move(dx);
+      },
       promise, close, cancel: () => p.input.clear(), refresh: p.refresh,
       ack() { if (p.pending) p.refresh(); },
       key(name, down, ctrl) {
