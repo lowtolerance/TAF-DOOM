@@ -114,11 +114,16 @@ static boolean local_playeringame[NET_MAXPLAYERS];
 static int player_class;
 
 
-// 35 fps clock adjusted by offsetms milliseconds
+// 35 Hz simulation clock, optionally adjusted for network synchronization.
 
 static int GetAdjustedTime(void)
 {
     int time_ms;
+
+    // The host already supplies integer tics. Rounding through milliseconds
+    // advances by two tics and then zero every seventh tic, losing short inputs.
+    if (!new_sync || offsetms == 0)
+        return I_GetTime();
 
     time_ms = I_GetTimeMS();
 

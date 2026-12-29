@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Doom } from '../src/engine.js';
+import { Doom, KEY } from '../src/engine.js';
 import { DuelInput } from '../src/duel.js';
 import { Keyboard, kittyDecoder } from '../src/keyboard.js';
 import { createPlayer } from '../src/player.js';
@@ -56,5 +56,39 @@ for (const size of [1, 2, 4]) test('relative aim and firing in a ' + size + '-pl
       assert.equal(state(j).ammo, before[j].ammo);
       assert.equal(state(j).angle, before[j].angle);
     }
+  }
+});
+
+// Exercise every phase of the 35 Hz clock. A single fixed warmup can miss
+// the double/zero command sampling caused by rounding through milliseconds.
+for (const start of ['warp', 'menu']) test('solo samples every tic after ' + start, () => {
+  for (let phase = 0; phase < 7; phase++) {
+    const engine = new Doom({ module, wad, args: [
+      '-nosound', '-nomonsters', ...(start === 'warp' ? ['-warp', '1', '1'] : []),
+    ] });
+    function advance(n) {
+      while (n--) engine.tick();
+    }
+    if (start === 'menu') {
+      advance(40);
+      for (const key of [KEY.escape, KEY.enter, KEY.enter, KEY.enter]) {
+        engine.hold(key, 2);
+        advance(15);
+      }
+    }
+    advance(80 + phase);
+    const before = engine.state;
+    assert.ok(before.playing && !before.menu && !before.demo);
+    engine.mouse(0, 95);
+    engine.press(KEY.fire);
+    engine.tick();
+    engine.release(KEY.fire);
+    for (let i = 0; i < 23; i++) {
+      engine.mouse(0, 0);
+      engine.tick();
+    }
+    const after = engine.state;
+    assert.notEqual(after.angle, before.angle, 'lost turn at phase ' + phase);
+    assert.equal(after.ammo, before.ammo - 1, 'lost shot at phase ' + phase);
   }
 });
