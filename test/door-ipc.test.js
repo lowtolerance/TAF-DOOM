@@ -171,3 +171,26 @@ test('only a board that grants RGB565 for a compatible caller can switch formats
   await Promise.all([a,b,c,d,e].map(client => client.close()));
   assert.equal(submit(), false);
 });
+
+test('live display profiles lower and restore only a previously granted RGB path', async () => {
+  const { open } = server();
+  const display = { encoding: 'utf8', color: 'truecolor' };
+  const a = open('a', { display, rgb565: true });
+  const b = open('b', { display: { encoding: 'cp437', color: 16 }, rgb565: true });
+  assert.ok(a.display.enabled);
+  a.send('link', { display: { color: 16, reducedMotion: true } });
+  assert.equal(a.ui.capabilities.color, 16);
+  assert.ok(a.ui.reducedMotion);
+  assert.equal(a.display.enabled, false);
+  a.send('textOnly');
+  a.send('resize', { cols: 80, rows: 25, display: { color: 256 } });
+  assert.equal(a.ui.capabilities.color, 256);
+  assert.equal(a.display.enabled, false);
+  a.send('rgb565');
+  assert.ok(a.display.enabled);
+  b.send('link', { display });
+  b.send('rgb565');
+  assert.equal(b.ui.capabilities.color, 'truecolor');
+  assert.equal(b.display, undefined);
+  await Promise.all([a.close(), b.close()]);
+});

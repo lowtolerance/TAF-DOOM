@@ -1,6 +1,8 @@
+import { livePalette } from './chrome.js';
+import { FramePace } from '@lowtolerance/taf/term/frame-pace';
 // The TAF application: one caller playing one Doom.
 import { Doom, KEY, LEVEL, TICS, W, H } from './engine.js';
-import { BLOCKS, PixelSurface, QUALITY, Raster } from './pixels.js';
+import { BLOCKS, PixelSurface, Raster } from './pixels.js';
 import { paintOverlay } from './overlay.js';
 import { inks, menuDescription, overlay, panel, statusRow } from './text.js';
 
@@ -49,19 +51,20 @@ export function createDoom({ module, wad, name, game = 'freedoom', storage, args
 }
 
 export function createPlayer(ui, engine, game) {
-  const { keyboard, display, link, colors } = ui.services;
-  const classic = colors === 16 || ui.capabilities?.encoding === 'cp437' || ui.capabilities?.color === 16;
-  const ink = inks(classic, ui.capabilities), surface = new PixelSurface();
+  const { keyboard, display, link } = ui.services;
+  const palette = livePalette(ui, inks), surface = new PixelSurface();
+  const brightness = () => gamma ?? (palette().classic ? 1.5 : 1.3);
   let blocks = BLOCKS.includes(ui.services.blocks) ? ui.services.blocks : 'quadrant';
-  let gamma = classic ? 1.5 : 1.3, bar = 'auto', help = false, page = 0, cruise = false;
+  let gamma, bar = 'auto', help = false, page = 0, cruise = false;
   let presses = 0;
   let state = engine.state, shown, queue = [], frame, raster, ticks = 0;
   const down = new Map(), pending = new Set();
   // A blocked write must not cause the engine to rebuild its viewport.
-  const pixels = () => !classic && display?.enabled;
+  const pixels = () => !palette().classic && display?.enabled;
   const classicBar = () => bar === 'doom' || bar === 'auto' && (pixels() || ui.cols >= 132 && ui.rows >= 40);
 
   function draw(s, quality = 1) {
+    const { classic, indexed, ink } = palette();
     // When an overlay or a packet budget forces text, keep health legible
     // even if the underlying pixel frame includes its own status bar.
     const small = ui.cols < 132 || ui.rows < 40;
@@ -69,7 +72,7 @@ export function createPlayer(ui, engine, game) {
     const at = { ...fit(ui.cols, ui.rows - row), row };
     s.clear({ bg: classic ? 0 : ink.dark });
     if (!frame) return;
-    surface.draw(s, { ...frame, width: W, height: row && (state.map || shown === 10) ? H - 32 : H }, at, { blocks, classic, indexed: ui.capabilities?.color === 256, quality, gamma });
+    surface.draw(s, { ...frame, width: W, height: row && (state.map || shown === 10) ? H - 32 : H }, at, { blocks, classic, indexed, quality, gamma: brightness() });
     if (row) statusRow(s, ui.rows - 1, state, ink, cruise ? 'running' : state.demo ? 'demo: press Esc' : '');
     overlay(s, frame, state, ink, { classic, game, area: at, small: at.w < 132, help });
     if (help) panel(s, HELP, ink, { classic, wide: 38, foot: 'Esc to close', page });
@@ -79,7 +82,7 @@ export function createPlayer(ui, engine, game) {
   function present() {
     if (!pixels() || !frame) return false;
     raster ??= new Raster();
-    const image = raster.convert(frame, W, H, gamma);
+    const image = raster.convert(frame, W, H, brightness());
     if (state.playing && state.screen === LEVEL && !help && !state.menu && !state.map &&
         !state.paused && bar !== 'row' && !frame.lines.length) return display.present(image);
     // Compose before handing off the exclusive bitmap. Never send partial
@@ -138,7 +141,7 @@ export function createPlayer(ui, engine, game) {
       return;
     }
     if (name === 'h') { bar = { auto: classicBar() ? 'row' : 'doom', doom: 'row', row: 'off', off: 'auto' }[bar]; }
-    if (name === 'g' && !state.map) gamma = gamma >= 1.9 ? 1 : gamma + 0.3;
+    if (name === 'g' && !state.map) gamma = brightness() >= 1.9 ? 1 : brightness() + 0.3;
     if (name === 'r') { cruise = !cruise; if (!cruise) engine.release(KEY.up); }
     const code = Object.hasOwn(PLAY, name) ? PLAY[name] : undefined, typed = name.length === 1 && name !== ' ' ? name.charCodeAt(0) : 0;
     if (typed && typed !== code) engine.hold(typed, 2);
@@ -203,26 +206,9 @@ export function createPlayer(ui, engine, game) {
 // its cell renderer. Both need the same 35 Hz steps regardless of output FPS.
 export async function playDirect(ui, player, clock = () => performance.now()) {
   const { keyboard, link, stats, display } = ui.services;
-  let generation = keyboard?.generation, quality = 1, calm = 0, waiting = 0, sent = 0;
-  let heard = 0, answered = false, painted = 0, skipped = 0, dropped = 0;
+  const pace = new FramePace(link, clock);
+  let generation = keyboard?.generation, dropped = 0;
   let due = clock(), credit = TICS, mode = 'text';
-
-  function ready(now) {
-    if (link?.heard > heard) {
-      answered = true;
-      waiting = Math.max(0, waiting - (link.heard - heard));
-      heard = link.heard;
-    }
-    if (answered && waiting > 0 && now - sent > 2000) waiting = 0;
-    if (link?.busy || answered && waiting > 3) {
-      skipped++;
-      calm = 0;
-      if (skipped % 3 === 0) quality = Math.min(QUALITY.length - 1, quality + 1);
-      return false;
-    }
-    if (++calm > TICS * 4) { calm = 0; quality = Math.max(1, quality - 1); }
-    return true;
-  }
 
   for (;;) {
     if (keyboard) {
@@ -244,26 +230,25 @@ export async function playDirect(ui, player, clock = () => performance.now()) {
       const caps = ui.capabilities;
       const fps = Math.min(TICS, link?.maxFPS ?? caps?.maxFPS ?? TICS);
       // Carry the fractional deadline instead of rounding 20 FPS down to 17.5.
-      if (painted) credit += fps * steps;
-      if (fps > 0 && credit >= TICS && player.ready && ready(now)) {
+      if (pace.painted) credit = Math.min(TICS + fps - 1, credit + fps * steps);
+      if (fps > 0 && credit >= TICS && player.ready && pace.ready()) {
         credit %= TICS;
         if (player.present()) mode = 'pixels';
         else {
           mode = 'text';
           display?.invalidate?.();
-          player.draw(ui.screen, Math.max(quality, caps?.linkQuality === 'strained' ? 2 : caps?.linkQuality === 'slow' ? 3 : 1));
+          player.draw(ui.screen, 1);
           ui.flush();
         }
-        painted++;
-        if (link?.probe && waiting < 8) { waiting++; sent = clock(); link.probe(); }
+        pace.sent();
       }
-      stats?.({ painted, skipped, dropped, quality, mode, ...player.info() });
+      stats?.({ painted: pace.painted, skipped: pace.skipped, latency: pace.latency, dropped, quality: 1, mode, ...player.info() });
     }
     const event = await ui.key(link?.paused ? 29 : Math.max(1, Math.ceil(due - clock())));
     if (!event) continue;
     if (event.name === 'resize') { player.resize(); continue; }
     if (event.name === 'unknown') {
-      if (event.seq === '\x1b[0n') { answered = true; waiting = Math.max(0, waiting - 1); }
+      if (event.seq === '\x1b[0n') pace.heard();
       continue;
     }
     if (player.key(event.name === 'char' ? event.ch : event.name, undefined, event.ctrl) === 'left') return { reason: 'left' };

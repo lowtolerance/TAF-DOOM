@@ -335,3 +335,62 @@ test('rejected images back off per caller, then retry on timeout or a geometry c
     assert.equal(t.take().length, 0);
   } finally { video.close(); session.close(); }
 });
+
+test('an open help panel follows live color changes and retires a revoked image', async () => {
+  const t = new MemoryTransport();
+  t.caps.kittyGraphics = true;
+  try {
+    await play(t, async ui => {
+      const p = createPlayer(ui, fixture());
+      p.step();
+      p.key('f1');
+      assert.ok(p.present());
+      t.take();
+      t.caps.color = 16;
+      assert.equal(p.present(), false);
+      p.draw(ui.screen);
+      const high = () => Math.max(...ui.screen.fg, ...ui.screen.bg);
+      assert.ok(high() < 16);
+      ui.flush();
+      assert.ok(Buffer.concat(t.take()).toString().includes('\x1b_Ga=d'));
+      t.caps.kittyGraphics = false;
+      t.caps.color = 256;
+      p.draw(ui.screen);
+      // The shadow is blended in RGB. Check the actual encoded stream too.
+      assert.ok(ui.screen.fg.includes(221));
+      ui.flush();
+      const wire = Buffer.concat(t.take()).toString();
+      assert.match(wire, /[34]8;5;/);
+      assert.doesNotMatch(wire, /[34]8;2;/);
+      t.caps.color = 'truecolor';
+      p.draw(ui.screen);
+      assert.ok(high() > 255);
+      assert.ok(p.info().help);
+      assert.equal(p.info().ticks, 1);
+    }, { graphics: 'auto' });
+  } finally { t.close(); }
+});
+
+test('byte pressure throttles pictures, preserves short presses and leaves the 35 Hz clock alone', async () => {
+  let now = 0, info;
+  const engine = fixture(), keyboard = new Keyboard();
+  const link = { bytes: 0, bytesPerSecond: 1000 };
+  const ui = { cols: 80, rows: 25, services: { link, keyboard,
+    display: { enabled: true, present() { link.bytes += 500; return true; } }, stats: s => { info = s; } },
+    async key(ms) {
+      if (!now) {
+        keyboard.event('f', true);
+        keyboard.event('f', false);
+      }
+      if (now >= 1000) { keyboard.event('x', true, false, true); return; }
+      now += ms;
+    } };
+  const end = await playDirect(ui, createPlayer(ui, engine), () => now);
+  assert.equal(end.reason, 'left');
+  assert.equal(info.ticks, 36);
+  assert.equal(info.quality, 1);
+  assert.equal(info.painted, 2);
+  assert.ok(info.skipped > 30);
+  assert.ok(engine.snapshots[1].includes(KEY.fire));
+  assert.ok(!engine.snapshots[2].includes(KEY.fire));
+});

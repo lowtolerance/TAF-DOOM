@@ -35,12 +35,13 @@ export function library(root = process.env.DOOM_WAD_DIR || home, preferred = pro
     rank(basename(a)) - rank(basename(b)) || a.localeCompare(b));
 }
 
-export function picker(files, transport, link, classic) {
+export function picker(files, transport, link, forced) {
   let index = 0, dirty = true, done = false;
   const { promise, resolve: finish } = Promise.withResolvers();
   function draw() {
     if (!dirty || link.busy || done) return;
     dirty = false;
+    const classic = forced || transport.caps?.encoding === 'cp437' || transport.caps?.color === 16;
     const s = new Screen(transport.cols, transport.rows), ink = inks(classic, {...transport.caps, graphicsMode:graphicsMode(transport.caps,'auto')});
     s.clear({ bg: ink.dark, fg: ink.text });
     s.hideCursor();

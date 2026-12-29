@@ -1,3 +1,4 @@
+import { FramePace } from '@lowtolerance/taf/term/frame-pace';
 import {graphicsMode} from '@lowtolerance/taf/term/bitmap';
 // One match owns one WASM world. A terminal can fall behind on frames
 // without stopping the other caller or advancing a second copy of the map.
@@ -60,9 +61,20 @@ export class DuelInput {
   }
 }
 
-function view({ transport, video, classic, link, blocks }) {
-  const ink = inks(classic, {...transport.caps, graphicsMode:graphicsMode(transport.caps,'auto')}), cells = new PixelSurface(), raster = new Raster();
-  let screen, preview, credit = TICS, probes = 0, sent = 0, lastHeard = 0;
+function view({ transport, video, classic: forced, link, blocks }) {
+  const cells = new PixelSurface(), raster = new Raster();
+  let classic, ink, level;
+  function refresh() {
+    const caps = transport.caps;
+    const current = forced || caps.encoding === 'cp437' ? 16 : caps.color;
+    if (current === level && ink) return;
+    level = current;
+    classic = level === 16;
+    ink = inks(classic, { ...caps, graphicsMode: graphicsMode(caps, 'auto') });
+    cells.reset();
+  }
+  let screen, preview, credit = TICS, stamp = 0;
+  const pace = new FramePace(link, () => stamp);
   function grid() {
     if (!screen || screen.cols !== transport.cols || screen.rows !== transport.rows) {
       screen = new Screen(transport.cols, transport.rows);
@@ -75,6 +87,7 @@ function view({ transport, video, classic, link, blocks }) {
   return {
     card(heading, lines, foot) {
       if (link.busy) return false;
+      refresh();
       const s = grid();
       panel(s, [{ text: heading, title: true }, { text: '', title: true },
         ...lines.map(line => typeof line === 'string' ? { text: line, title: true } : line)],
@@ -85,16 +98,12 @@ function view({ transport, video, classic, link, blocks }) {
     invalidate() { preview = undefined; },
     draw(now, steps, render, info) {
       if (info.countdown && preview === info.countdown) return;
+      refresh();
       const fps = Math.min(link.maxFPS, classic ? 5 : TICS);
       credit = Math.min(TICS + fps - 1, credit + fps * steps);
       if (info.countdown || preview) credit = TICS;
-      if (credit < TICS || link.busy) return;
-      if (link.heard !== lastHeard) {
-        probes = Math.max(0, probes - (link.heard - lastHeard));
-        lastHeard = link.heard;
-      }
-      if (now - sent > 2000) probes = 0;
-      if (lastHeard && probes >= 4) return;
+      stamp = now;
+      if (credit < TICS || !pace.ready()) return;
       credit %= TICS;
       preview = info.countdown;
       const frame = render();
@@ -107,7 +116,7 @@ function view({ transport, video, classic, link, blocks }) {
         const s = grid(), { state, opponent, time, countdown, flash } = info;
         const row = s.rows > 1 ? 1 : 0;
         cells.draw(s, { ...frame, width: W, height: H }, fit(s.cols, s.rows - row),
-          { blocks, classic, indexed: transport.caps?.color === 256, quality: fps <= 8 ? 3 : 1, gamma: classic ? 1.5 : 1.3 });
+          { blocks, classic, indexed: transport.caps?.color === 256, quality: 1, gamma: classic ? 1.5 : 1.3 });
         const score = state.frags + '/' + state.rivalFrags;
         const hp = Math.max(0, state.health), ammo = state.ammo < 0 ? '-' : state.ammo;
         const label = state.scores
@@ -124,7 +133,7 @@ function view({ transport, video, classic, link, blocks }) {
         });
         transport.write(s);
       }
-      if (probes < 8) { probes++; sent = now; link.probe(); }
+      pace.sent();
     },
   };
 }

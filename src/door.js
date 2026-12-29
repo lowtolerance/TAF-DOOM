@@ -12,7 +12,7 @@
 //   { t: 'press', id, name, down, repeat?, ctrl? } a key going down or up, where the terminal can tell
 //   { t: 'cancel', id }                  release controls on loss of focus
 //   { t: 'resize', id, cols, rows, display? }
-//   { t: 'link', id, maxFPS }            live frame ceiling, from 1 through 60
+//   { t: 'link', id, maxFPS?, display? }            live frame ceiling, from 1 through 60
 // display: { encoding, color, maxFPS, reducedMotion? } from the board's TAF session.
 //   { t: 'shown', id }                   the last frame was taken. The next one waits for this
 //   { t: 'heard', id }                   the caller's terminal answered a probe
@@ -122,8 +122,16 @@ export function createDoorServer({ module, game, catalog, defaultPath, send, cre
     // Legacy boards don't supply physical display limits. IPC cell size is
     // unrelated to line speed, so retain the original cadence in that case.
     const link = { maxFPS: TICS, busy: false, paused: false, heard: 0, probe: () => send({ t: 'probe', id }) };
-    setBudget(link, request);
-    transport.reducedMotion = link.reducedMotion === true;
+    if (classic && request.colors !== 16) link.negotiatedColors = true;
+    function updateDisplay(message) {
+      setBudget(link, message);
+      transport.reducedMotion = link.reducedMotion === true;
+      const next = message.display;
+      if (!next || request.colors === 16) return;
+      if (next.encoding === 'cp437' || next.encoding === 'utf8') caps.encoding = next.encoding;
+      if ([16, 256, 'truecolor'].includes(next.color)) caps.color = next.color;
+    }
+    updateDisplay(request);
     let pauseAt, lost = 0, duel;
     // Both formats share one slot and the same interruption clock. The board
     // owns protocol selection, terminal cleanup and every wire write.
@@ -137,9 +145,9 @@ export function createDoorServer({ module, game, catalog, defaultPath, send, cre
       (display.color === 'truecolor' || display.color === 256);
     let enabled = granted;
     const video = granted && Object.freeze({
-      get enabled() { return enabled && !transport.closed; },
+      get enabled() { return enabled && !transport.closed && caps.encoding !== 'cp437' && caps.color !== 16; },
       present({ pixels, width, height }) {
-        if (!enabled || link.busy || transport.closed || width !== W || height !== H ||
+        if (!video.enabled || link.busy || width !== W || height !== H ||
             !(pixels instanceof Uint16Array) || pixels.length !== W * H) return false;
         // The player reuses its raster while IPC may still be sending it.
         return submit({ t: 'rgb565', id, cols: transport.cols, rows: transport.rows,
@@ -181,9 +189,13 @@ export function createDoorServer({ module, game, catalog, defaultPath, send, cre
       } else if (t === 'heard') link.heard++;
       else if (t === 'close') { menu?.close(); duel?.close('closed'); transport.close(); }
       else if (t === 'textOnly' || t === 'rgb565') enabled = granted && t === 'rgb565';
-      else if (t === 'link') setBudget(link, message);
+      else if (t === 'link') {
+        const { color, encoding } = caps;
+        updateDisplay(message);
+        if (caps.color !== color || caps.encoding !== encoding) { menu?.resize(); duel?.refresh(); }
+      }
       else if (t === 'resize') {
-        setBudget(link, message);
+        updateDisplay(message);
         keyboard.reset();
         transport.resize(message.cols, message.rows);
         duel?.cancel();
@@ -219,7 +231,7 @@ export function createDoorServer({ module, game, catalog, defaultPath, send, cre
     let end;
     try {
       if (request.duel !== undefined) {
-        duel = join({ duel: request.duel, destination: request.destination, transport, video, classic, blocks, link, sampleClock: clock });
+        duel = join({ duel: request.duel, destination: request.destination, transport, video, classic: request.colors === 16, blocks, link, sampleClock: clock });
         end = await duel.promise;
       } else {
         if (request.destination != null && request.destination !== '/doom')
@@ -229,7 +241,7 @@ export function createDoorServer({ module, game, catalog, defaultPath, send, cre
         if (files) {
           let path = files[0];
           if (files.length > 1) {
-            menu = picker(files, transport, link, classic);
+            menu = picker(files, transport, link, request.colors === 16);
             path = await menu.promise;
             menu = undefined;
             if (!path || transport.closed) {
