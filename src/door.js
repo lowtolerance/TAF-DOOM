@@ -38,6 +38,9 @@ import { runApp } from '@lowtolerance/taf/runtime';
 import { doomSongs } from './audio.js';
 import { TICS, W, H } from './engine.js';
 import { createDoom } from './player.js';
+import { join as joinPath } from 'node:path';
+import { createHash } from 'node:crypto';
+import { library, picker } from './library.js';
 import { loadEngine, loadGame } from './game.js';
 import { folderStorage } from './host.js';
 import { Keyboard } from './keyboard.js';
@@ -97,11 +100,10 @@ function setBudget(link, { maxFPS, display }) {
 }
 
 /** One door process, with a separate TAF session and presentation clock per caller. */
-export function createDoorServer({ module, game, send, createApp = createDoom, now = () => performance.now(), observeDuel }) {
+export function createDoorServer({ module, game, catalog, defaultPath, send, createApp = createDoom, now = () => performance.now(), observeDuel }) {
   const callers = new Map();
   const join = createDuels({ module, game, now, observe: observeDuel });
-  let songs;
-  const lookupSong = lump => (songs ??= doomSongs(game.wad))(lump);
+  const scores = new WeakMap();
 
   async function open(request) {
     const { id, cols, rows, saves, display, blocks, sound, music: wanted } = request;
@@ -111,6 +113,11 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
       { color: classic ? 16 : display?.color === 256 ? 256 : 'truecolor' });
     const transport = new MemoryTransport({ cols, rows, cells: true, caps });
     const keyboard = new Keyboard();
+    let selected = game, menu;
+    const lookupSong = lump => {
+      if (!scores.has(selected)) scores.set(selected, doomSongs(selected.wad));
+      return scores.get(selected)(lump);
+    };
     const music = sound && wanted ? musicFor(id, lookupSong, send) : null;
     // Legacy boards don't supply physical display limits. IPC cell size is
     // unrelated to line speed, so retain the original cadence in that case.
@@ -169,9 +176,10 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
           music?.hold(false);
         }
         link.busy = false;
+        menu?.ack();
         duel?.ack();
       } else if (t === 'heard') link.heard++;
-      else if (t === 'close') { duel?.close('closed'); transport.close(); }
+      else if (t === 'close') { menu?.close(); duel?.close('closed'); transport.close(); }
       else if (t === 'textOnly' || t === 'rgb565') enabled = granted && t === 'rgb565';
       else if (t === 'link') setBudget(link, message);
       else if (t === 'resize') {
@@ -179,6 +187,7 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
         keyboard.reset();
         transport.resize(message.cols, message.rows);
         duel?.cancel();
+        menu?.resize();
         duel?.refresh();
       } else if (t === 'cancel') { keyboard.reset(); duel?.cancel(); }
       else if (t === 'press' || t === 'key') {
@@ -186,6 +195,10 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
         // Ignore gameplay during an interruption, but always let a caller leave.
         const input = t === 'press' ? message : key;
         const name = input?.name === 'char' ? input.ch : input?.name;
+        if (menu) {
+          if (t === 'key' || (message.down === true && !message.repeat)) menu.key(name, input?.ctrl);
+          return;
+        }
         if (duel) {
           if (t === 'key' || typeof message.down === 'boolean' && !message.repeat)
             duel.key(name, t === 'press' ? message.down : undefined, input?.ctrl === true);
@@ -205,9 +218,29 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
       } else {
         if (request.destination != null && request.destination !== '/doom')
           throw new Error('A match link requires explicit deathmatch admission.');
+        let saveRoot = saves;
+        const files = catalog?.();
+        if (files) {
+          let path = files[0];
+          if (files.length > 1) {
+            menu = picker(files, transport, link, classic);
+            path = await menu.promise;
+            menu = undefined;
+            if (!path || transport.closed) {
+              send({ t: 'end', id, reason: transport.closed ? 'closed' : 'left' });
+              return;
+            }
+          }
+          if (!path) throw new Error('No complete IWAD installed.');
+          selected = path === defaultPath ? game : loadGame(path);
+          if (selected.name !== game.name) {
+            const slot = createHash('sha256').update(selected.name).digest('hex');
+            saveRoot = joinPath(saves, 'wads', slot);
+          }
+        }
         const services = { keyboard, link, blocks, ...(video && { display: video }),
           ...(classic && { colors: 16 }), ...(sound && { sound: soundFor(id, music, send) }) };
-        const app = createApp({ module, ...game, storage: folderStorage(saves), clock });
+        const app = createApp({ module, ...selected, storage: folderStorage(saveRoot), clock });
         end = await runApp(new TerminalSession(transport), app, services);
       }
     } catch (error) {
@@ -229,8 +262,10 @@ export function createDoorServer({ module, game, send, createApp = createDoom, n
 
 if (process.send && import.meta.main !== false) {
   const send = message => { if (process.connected) process.send(message, () => {}); };
-  const module = loadEngine(), game = loadGame(process.env.DOOM_WAD || undefined);
-  process.on('message', createDoorServer({ module, game, send }));
+  const module = loadEngine(), first = library()[0];
+  if (!first) throw new Error('No complete IWAD installed.');
+  const game = loadGame(first);
+  process.on('message', createDoorServer({ module, game, catalog: library, defaultPath: first, send }));
   process.on('disconnect', () => process.exit()); // the board is gone
   send({ t: 'ready', duel: true, four: true, destinations: true });
 }

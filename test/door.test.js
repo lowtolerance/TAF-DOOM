@@ -31,10 +31,19 @@ test('the door serves callers of different kinds from one process', async () => 
     child.send({ t: 'open', id: 'b', cols: 80, rows: 24, saves: join(saves, '2'), colors: 16, sound: true });
     const key = (id, name) => child.send({ t: 'key', id, key: name.length === 1 ? { name: 'char', ch: name } : { name } });
     await sleep(500);
+    let second = false;
+    for (const id of ['a', 'b']) {
+      const menu = String.fromCodePoint(...got[id].last.ch);
+      if (menu.includes('Choose WAD')) {
+        if (id === 'b' && menu.includes('freedoom2.wad')) second = true;
+        key(id, second ? '2' : '1');
+      }
+    }
+    await sleep(300);
     for (let i = 0; i < 4; i++) { key('a', 'enter'); key('b', 'enter'); await sleep(300); }
     await sleep(1800);
     const text = g => String.fromCodePoint(...[...g.last.ch].slice(-80).map(c => c || 32));
-    assert.match(text(got.a), /100%.*E1M1/); assert.match(text(got.b), /100%.*E1M1/);
+    assert.match(text(got.a), /100%.*E1M1/); assert.match(text(got.b), second ? /100%.*MAP01/ : /100%.*E1M1/);
     child.send({ t: 'link', id: 'b', maxFPS: 4 });
     const other = got.b.frames;
     const before = got.a.frames; await sleep(1000);

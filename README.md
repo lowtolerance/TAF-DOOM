@@ -123,3 +123,16 @@ GPL-2.0-or-later, because the engine is. That covers this whole project, includi
 Local and Telnet sessions support `--bytes-per-second 64000` for a per-caller
 soft output budget and `--diagnostics` for an opt-in end-of-session report.
 See [client adoption](W10.9.md) for host options and the IPC boundary.
+
+### Nightline WAD picker
+
+The solo door scans games/ on each entry. Link that folder to persistent storage
+or set DOOM_WAD_DIR to an absolute directory outside the app release. Place
+unpacked, standalone Doom IWADs directly inside. PWAD add-ons require a base
+game and are skipped. One game starts directly. With multiple games use Up/Down
+or W/S and Enter, 1–9 for quick launch, or Escape to leave. Reopen the door
+to see new uploads. Restart the worker after replacing the default IWAD.
+
+DOOM_WAD sets the preferred file and the shared deathmatch game. The default
+uses existing caller saves. Other games use separate folders keyed by their
+lowercase filenames. Keep filenames and the default stable for save continuity.
