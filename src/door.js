@@ -3,7 +3,7 @@
 // two or four signed-in callers opting into deathmatch share one world.
 //
 // From the board, each with the caller's id:
-//   { t: 'open', id, cols, rows, saves, display?, rgb565?, maxFPS?, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
+//   { t: 'open', id, cols, rows, saves, display?, idx1?, rgb565?, maxFPS?, colors?, blocks?, sound?, music? }   colors: 16 for classic terminals
 //   open.duel = { account, name, size? } from the board instead of saves. Default 2, or 4 with ready.four.
 //   Optional open.destination '/doom/match/<id>' or '/doom/match/<id>/four'.
 //   Only send after board permission, explicit consent, and ready.destinations.
@@ -146,6 +146,11 @@ export function createDoorServer({ module, game, catalog, defaultPath, send, cre
     let enabled = granted;
     const video = granted && Object.freeze({
       get enabled() { return enabled && !transport.closed && caps.encoding !== 'cp437' && caps.color !== 16; },
+      presentIndexed: request.idx1 === true ? ({ pixels, palette }, gamma) => {
+        if (!video.enabled || link.busy || pixels.length !== W * H || palette.raw.length !== 1024) return false;
+        return submit({ t: 'idx1', id, cols: transport.cols, rows: transport.rows,
+          width: W, height: H, pixels: Uint8Array.from(pixels), raw: Uint8Array.from(palette.raw), gamma });
+      } : undefined,
       present({ pixels, width, height }) {
         if (!video.enabled || link.busy || width !== W || height !== H ||
             !(pixels instanceof Uint16Array) || pixels.length !== W * H) return false;

@@ -38,13 +38,14 @@ const amber = rgb(0xff974e), pale = rgb(0xb8cfdb), teal = rgb(0x6de7ce), red = r
 const width = s => s.length * 6 - 1;
 
 class Paint {
-  constructor(pixels) { this.p = pixels; this.ok = true; }
+  constructor(pixels, map = v => v) { this.map = map; this.p = pixels; this.ok = true; }
   box(x, y, w, h, color) {
     if (x < 0 || y < 0 || x + w > W || y + h > H) { this.ok = false; return; }
-    for (let i = y * W + x; h-- > 0; i += W) this.p.fill(color, i, i + w);
+    for (let i = y * W + x; h-- > 0; i += W) this.p.fill(this.map(color), i, i + w);
   }
   label(x, y, value, ink = text, scale = 1) {
     if (x < 0 || y < 0 || x + width(value) * scale > W || y + 7 * scale > H) { this.ok = false; return; }
+    ink = this.map(ink);
     for (const ch of value) {
       const glyph = FONT[ch];
       if (!glyph) { this.ok = false; return; }
@@ -250,8 +251,8 @@ export function paintOverlay(bitmap, { lines, pixels }, st, { help, game, bar, c
 
 // The native deathmatch renderer supplies only the view. Keep the centre
 // clear and the score visible even when the board is reducing colour depth.
-export function paintDuel({ pixels }, { opponent, state, time, limit, countdown, flash, seat, roster }) {
-  const g = new Paint(pixels);
+export function paintDuel({ pixels }, { opponent, state, time, limit, countdown, flash, seat, roster }, map) {
+  const g = new Paint(pixels, map);
   const { frags, rivalFrags, health, armor, ammo, dead, hurt, scores } = state;
   const score = scores ? 'YOU ' + frags + '  BEST ' + Math.max(frags, rivalFrags) + '   ' +
     scores.map((n, i) => 'P' + (i + 1) + ' ' + (n ?? '-')).join(' ') :
@@ -283,4 +284,26 @@ export function paintDuel({ pixels }, { opponent, state, time, limit, countdown,
     roster.forEach((name, i) => g.label(92, 104 + 12 * i,
       (i === seat ? '> ' : '  ') + 'P' + (i + 1) + '  ' + name, i === seat ? teal : text));
   }
+}
+
+// Preserve world indices and draw HUD inks using the active game palette.
+const inksByPalette = new WeakMap();
+export function indexedDuel({pixels, palette}, info) {
+  let inks = inksByPalette.get(palette);
+  if (!inks) inksByPalette.set(palette, inks = new Map());
+  const image = {pixels: Uint8Array.from(pixels), palette};
+  paintDuel(image, info, ink => {
+    if (inks.has(ink)) return inks.get(ink);
+    const rgb = [ink & 31, (ink >> 5) & 63, ink >> 11];
+    let best = Infinity, index = 0;
+    for (let i = 0; i < 256; i++) {
+      let d = 0;
+      for (let k = 0; k < 3; k++)
+        d += ((palette.raw[i*4+k]/255)**(1/1.3) - rgb[k]/(k === 1 ? 63 : 31))**2;
+      if (d < best) { best = d; index = i; }
+    }
+    inks.set(ink,index);
+    return index;
+  });
+  return image;
 }

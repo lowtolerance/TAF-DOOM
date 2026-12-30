@@ -7,7 +7,7 @@ import { Doom, TICS, W, H } from './engine.js';
 import { PixelSurface, Raster } from './pixels.js';
 import { inks, panel } from './text.js';
 import { fit } from './player.js';
-import { paintDuel } from './overlay.js';
+import { paintDuel, indexedDuel } from './overlay.js';
 
 const LIMIT = 5, DURATION = 300, READY = 3000, PERIOD = 1000 / TICS;
 const clock = seconds => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
@@ -109,6 +109,10 @@ function view({ transport, video, classic: forced, link, blocks }) {
       const frame = render();
       if (!frame) throw new Error('Missing deathmatch view');
       if (video?.enabled) {
+        if (video.presentIndexed?.(indexedDuel(frame, info), 1.3)) {
+          pace.sent();
+          return;
+        }
         const image = raster.convert(frame, W, H, 1.3);
         paintDuel(image, info);
         video.present(image);

@@ -92,13 +92,15 @@ test('queue, simultaneous matches, stale controls, forfeit, account reuse and bo
   const close = id => receive({ id, t: 'close' });
   const shown = id => receive({ id, t: 'shown' });
   const tap = (id, name) => receive({ id, t: 'key', key: { name } });
-  const a = receive(request(1, web));
+  const a = receive(request(1, { ...web, idx1: true }));
   assert.match(text(last.get(1)), /Waiting for another caller/);
   await receive(request(3, classic, 1));
   assert.equal(last.get(3).reason, 'error');
   shown(1);
   const b = receive(request(2)), c = receive(request(3)), d = receive(request(4, web));
-  assert.equal(last.get(1).t, 'rgb565');
+  assert.equal(last.get(1).t, 'idx1');
+  assert.equal(last.get(1).pixels.length, 64000);
+  assert.equal(last.get(1).raw.length, 1024);
   assert.equal(last.get(2).t, 'frame');
   assert.equal(last.get(4).t, 'rgb565');
   for (const id of [1, 2, 3, 4]) shown(id);
