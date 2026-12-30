@@ -7,7 +7,9 @@ import { detectIndexed, indexedStream } from '../src/indexed.js';
 test('require a complete version response and remove listener', async () => {
   const t = new EventEmitter();
   for (const [s, expected] of [['IDX1',false],['\x1bP>|Relay IDX10\x1b\\',false],['\x1bP>|Relay IDX1\x1b\\',true]]) {
-    assert.equal(await detectIndexed(t, () => {
+    assert.equal(await detectIndexed(t, async () => {
+      assert.equal(t.listenerCount("data"), 0);
+      await Promise.resolve();
       for (const c of s) t.emit('data', Buffer.from(c));
     }),expected);
     assert.equal(t.listenerCount('data'),0);

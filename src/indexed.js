@@ -9,8 +9,9 @@ export async function detectIndexed(transport, detect) {
       if (advertised(reply)) found = true;
     tail = data.slice(-200);
   }
+  const pending = detect(); // TAF must acquire exclusive input before observation.
   transport.on('data', inspect);
-  try { await detect(); return found; }
+  try { await pending; return found; }
   finally { transport.off('data', inspect); }
 }
 
