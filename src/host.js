@@ -1,3 +1,4 @@
+import { detectIndexed } from './indexed.js';
 import { clientDiagnostics, detectClient } from '@lowtolerance/taf/term/client';
 // Glue between a terminal connection and the app, for hosts that own the transport.
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -48,12 +49,13 @@ export async function play(transport, app, services = {}) {
   if (!['text', 'auto', 'kitty', 'sixel'].includes(graphics))
     throw RangeError('Expected text, auto, kitty or sixel graphics');
   const forced = services.colors === 16;
+  let idx1 = false;
   if (detect === true && !forced && !transport.cells) {
-    await detectClient(transport, { allow: {
+    idx1 = await detectIndexed(transport, () => detectClient(transport, { allow: {
       keyboard: true,
       kittyGraphics: graphics === 'auto' || graphics === 'kitty',
       sixel: graphics === 'auto' || graphics === 'sixel',
-    } });
+    } }));
   }
   const keyboard = new Keyboard();
   const { caps = {} } = transport;
@@ -69,7 +71,7 @@ export async function play(transport, app, services = {}) {
   // Keep the legacy colors service while distinguishing a negotiated
   // starting palette from an explicit, permanent classic-only grant.
   if (classic && !forced) link.negotiatedColors = true;
-  const video = !classic && terminalDisplay(session, transport, graphics);
+  const video = !classic && terminalDisplay(session, transport, graphics, undefined, idx1);
   try {
     if (enhanced) {
       transport.setKeyboardReset?.(Buffer.from(KEYS_OFF + '\x1b[?1004l'));

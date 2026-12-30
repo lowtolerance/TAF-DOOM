@@ -81,10 +81,12 @@ export function createPlayer(ui, engine, game) {
 
   function present() {
     if (!pixels() || !frame) return false;
+    const scene = state.playing && state.screen === LEVEL && !help && !state.menu && !state.map &&
+      !state.paused && bar !== 'row' && !frame.lines.length;
+    if (scene && display.presentIndexed?.(frame, brightness())) return true;
     raster ??= new Raster();
     const image = raster.convert(frame, W, H, brightness());
-    if (state.playing && state.screen === LEVEL && !help && !state.menu && !state.map &&
-        !state.paused && bar !== 'row' && !frame.lines.length) return display.present(image);
+    if (scene) return display.present(image);
     // Compose before handing off the exclusive bitmap. Never send partial
     // overlays or let text from an unsupported prompt disappear.
     if (!paintOverlay(image, frame, state, { game, help: help && HELP, bar, cruise })) return false;

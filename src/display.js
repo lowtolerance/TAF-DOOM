@@ -1,3 +1,4 @@
+import { indexedStream } from './indexed.js';
 // Node byte hosts own the terminal protocol. Players can only submit pixels.
 import { bitmapSurface, graphicsMode } from '@lowtolerance/taf/term/bitmap';
 import { capabilitiesFor } from '@lowtolerance/taf/term/client';
@@ -14,8 +15,9 @@ function simplify(src, dst) {
   dst.set(src.subarray(end, W * H), end);
 }
 
-export function terminalDisplay(session, transport, request, now = () => performance.now()) {
+export function terminalDisplay(session, transport, request, now = () => performance.now(), idx1 = false) {
   if (transport.cells || graphicsMode(transport.caps, request) === 'text') return;
+  const stream = idx1 && request === 'auto' ? indexedStream(session) : undefined;
   let surface, signature, previous, last, closed = false, scratch;
   let compact = false, stableSince, clean = 0, palette;
   const retryAt = { scene: 0, overlay: 0 };
@@ -29,7 +31,17 @@ export function terminalDisplay(session, transport, request, now = () => perform
     get enabled() {
       return !closed && !session.closed && graphicsMode(transport.caps, request) !== 'text';
     },
+    presentIndexed(frame, gamma) {
+      if (!stream || !display.enabled || !session.bitmapReady ||
+          graphicsMode(transport.caps, request) !== 'kitty') return false;
+      if (previous) release();
+      if (!stream.send(frame, gamma)) return false;
+      last = 'idx1';
+      counters.submitted++;
+      return true;
+    },
     present(frame) {
+      stream?.clear();
       if (!display.enabled || !session.bitmapReady) { release(); return false; }
       const caps = transport.caps, mode = graphicsMode(caps, request);
       const key = [mode, caps.cellWidth, caps.cellHeight, caps.sixelColors,
@@ -93,12 +105,13 @@ export function terminalDisplay(session, transport, request, now = () => perform
   });
   // Ordinary flushes, including menus, retire an exclusive bitmap in TAF.
   // Invalidate our copy too, even if the next frame is byte-for-byte identical.
-  function invalidate() { previous = undefined; }
+  function invalidate() { stream?.clear(); previous = undefined; }
   transport.on('resize', invalidate);
   return {
     display,
     report: () => ({ ...counters, lastProtocol: last ?? 'text' }),
     close() {
+      stream?.clear();
       closed = true;
       transport.off('resize', invalidate);
       release();
