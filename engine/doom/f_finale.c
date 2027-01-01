@@ -36,6 +36,7 @@
 
 #include "doomstat.h"
 #include "r_state.h"
+#include "taf_rbi.h"
 
 typedef enum
 {
@@ -240,6 +241,7 @@ void F_TextWrite (void)
     // erase the entire screen to a tiled background
     src = W_CacheLumpName ( finaleflat , PU_CACHE);
     dest = I_VideoBuffer;
+    RBI_Tiles(src);
 	
     for (y=0 ; y<SCREENHEIGHT ; y++)
     {

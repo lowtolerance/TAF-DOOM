@@ -31,6 +31,7 @@
 
 #include "r_local.h"
 #include "r_sky.h"
+#include "taf_rbi.h"
 
 
 
@@ -416,6 +417,7 @@ void R_DrawPlanes (void)
 	// regular flat
         lumpnum = firstflat + flattranslation[pl->picnum];
 	ds_source = W_CacheLumpNum(lumpnum, PU_STATIC);
+	RBI_Mark (RBI_FLAT, lumpnum - firstflat);
 	
 	planeheight = abs(pl->height-viewz);
 	light = (pl->lightlevel >> LIGHTSEGSHIFT)+extralight;

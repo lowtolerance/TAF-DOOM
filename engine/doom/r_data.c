@@ -37,6 +37,7 @@
 
 
 #include "r_data.h"
+#include "taf_rbi.h"
 
 //
 // Graphics.
@@ -387,6 +388,7 @@ R_GetColumn
     int		lump;
     int		ofs;
 	
+    RBI_Mark (RBI_TEXTURE, tex);
     col &= texturewidthmask[tex];
     lump = texturecolumnlump[tex][col];
     ofs = texturecolumnofs[tex][col];

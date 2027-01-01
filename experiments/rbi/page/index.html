@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>DOOM by instruction</title>
+<meta name="claude:search" content="Freedoom episode one, playable in the browser, drawn from tiny packets instead of video. The game runs behind a simulated phone line and the player picks the modem speed, from 9600 baud to broadband, while meters show the bytes arriving and how many were artwork. A dark game screen with touch controls. Also known as RBI DOOM, Doom over a modem, render by instruction.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#17110d;--steel:#3b3632;--edge:#6d655d;--ink:#efe6da;--dim:#b3a698;--red:#e2331f;--gold:#f0b93a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.35 'Saira Condensed','Arial Narrow',sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,select{font:inherit;color:inherit;background:var(--steel);border:1px solid var(--edge);border-radius:3px;min-height:44px;padding:0 12px;touch-action:manipulation}
+button:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+main{height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<style>
+#tube{position:relative;background:#000;flex:0 1 auto;display:grid;place-items:center}
+canvas{display:block;width:min(100%,calc((100dvh - 330px)*4/3));aspect-ratio:4/3;image-rendering:pixelated;touch-action:none;outline:none}
+#start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px;text-align:center;background:#17110dd9}
+#start[hidden]{display:none}
+h1{font-size:34px;line-height:1.05;font-weight:800;margin:0}
+#start p{margin:0;max-width:34em;color:var(--dim)}
+#go{background:var(--red);border-color:#ff8069;font-weight:700;font-size:21px;min-width:150px;min-height:52px}
+#go:disabled{background:var(--steel);border-color:var(--edge)}
+</style>
+<div id="tube"><canvas id="screen" width="320" height="200" tabindex="0" aria-label="Game screen"></canvas>
+<div id="start"><h1>DOOM by instruction</h1><p id="say">No picture comes down the line, only what to draw.</p>
+<label>Level <select id="level"></select></label><button id="go" disabled>Loading</button></div></div>
+<style>
+#line{background:var(--steel);border-block:1px solid var(--edge);padding:8px 12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px;align-items:start}
+#speeds{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+#speeds button{background:#25201d;padding:0;white-space:nowrap}
+#speeds button[aria-pressed=true]{background:var(--gold);color:#17110d;border-color:#ffe08a;font-weight:700}
+#line b{display:block;font-size:27px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+#line span{color:#d3c8bb;font-size:15px}
+#bar{grid-column:1/-1;height:6px;background:#17110d}#bar i{display:block;height:100%;width:0;background:var(--red)}
+@media(min-width:900px){#line{grid-template-columns:2fr 1fr 1fr 1fr}#speeds{grid-column:auto}}
+</style>
+<section id="line" aria-label="The line"><div id="speeds"></div>
+<div><b id="now">0</b><span>bytes a second</span></div><div><b id="mid">0</b><span>for the game</span></div><div><b id="left">0</b><span>pieces to come</span></div>
+<div id="bar"><i></i></div></section>
+<style>
+#pads{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:10px 14px;align-items:center;min-height:0}
+#row{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-self:start}
+#row button{padding:0}
+#stick{justify-self:start;width:min(38vw,150px);aspect-ratio:1;border-radius:50%;background:#25201d;border:1px solid var(--edge);position:relative;touch-action:none}
+#stick i{position:absolute;inset:31%;border-radius:50%;background:var(--edge)}
+#act{justify-self:end;display:grid;gap:8px;width:min(38vw,150px)}
+#act button{touch-action:none}#fire{min-height:84px!important;background:var(--red);border-color:#ff8069;font-weight:700;font-size:21px}
+#keys{display:none;color:var(--dim);padding:10px 16px;margin:0}
+@media(hover:hover) and (pointer:fine){#pads{display:none}#keys{display:block}canvas{width:min(100%,calc((100dvh - 200px)*4/3))}}
+@media(orientation:landscape) and (pointer:coarse){main{position:relative}canvas{width:min(calc(100% - 300px),calc((100dvh - 62px)*4/3))}#line{grid-template-columns:3fr 1fr 1fr 1fr;padding:3px 10px}#line b{font-size:18px}#line span{font-size:13px}#bar{display:none}#speeds{grid-column:auto}#pads{display:contents}#row{position:absolute;top:4px;right:8px;width:134px;grid-template-columns:1fr 1fr}#row button{min-height:40px}#stick{position:absolute;left:12px;bottom:76px;width:132px}#act{position:absolute;right:8px;bottom:70px;width:134px}#fire{min-height:64px!important}}
+</style>
+<section id="pads" aria-label="Controls"><div id="row"><button data-tap="weapon">Weapon</button><button data-key="tab">Map</button><button data-key="escape">Menu</button><button data-key="enter">Enter</button><button id="mute" aria-pressed="false">Mute</button></div>
+<div id="stick"><i></i></div><div id="act"><button data-key="use">Use</button><button id="fire" data-key="fire">Fire</button></div></section>
+<p id="keys">Arrows or W S walk and turn, A D step aside, F fires, space opens doors, 1 to 7 pick weapons, Tab is the map, Esc the menu. Click the screen to turn with the mouse. Game: Freedoom (BSD license, credits in game-license.txt).</p>
+</main>
+<script type="module">
+import { Client } from './doom/rbi/client.js';
+import { KEY } from './doom/engine.js';
+import { createSound } from './sound.js';
+{
+const $ = id => document.getElementById(id), ctx = $('screen').getContext('2d', { alpha: false }), image = ctx.createImageData(320, 200), px = new Uint32Array(image.data.buffer);
+const SPEEDS = [['9600', 1200], ['14.4k', 1800], ['33.6k', 4200], ['56k', 6000], ['Fast', Infinity]], sound = createSound(), worker = new Worker('./server.js', { type: 'module' });
+let client, run = 0, rate = 6000, got = [], waiting = 0, playing = false, loaded = false, dirty = false;
+$('level').innerHTML = Array.from({ length: 9 }, (_, i) => `<option value="${i + 1}">E1M${i + 1}</option>`).join('');
+$('speeds').innerHTML = SPEEDS.map(([n], i) => `<button id="speed${i}" data-i="${i}" aria-pressed="${i === 3}">${n}</button>`).join('');
+worker.postMessage({ rate });
+$('speeds').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  rate = SPEEDS[b.dataset.i][1]; worker.postMessage({ rate });
+  for (const o of $('speeds').children) o.setAttribute('aria-pressed', o === b);
+};
+function stop(text) { playing = false; worker.postMessage({ stop: 1 }); sound.reset(); $('say').textContent = text; $('go').textContent = 'Play again'; $('start').hidden = false; }
+worker.onmessage = ({ data: m }) => {
+  if (m.loaded) $('go').textContent = `${(m.loaded / 1e6).toFixed(1)} MB`;
+  else if (m.ready) { loaded = true; $('go').disabled = false; $('go').textContent = 'Play'; }
+  else if (m.failed) $('say').textContent = m.failed;
+  else if (!playing || m.run !== run) return;
+  else if (m.over !== undefined) stop(m.over ? `The game stopped. ${m.over}` : 'You left the game.');
+  else try {
+    client.frame(m.packet); sound.tick(client.store);
+    const t = performance.now();
+    got.push([t, m.packet.length, Math.max(0, m.packet.length - m.art)]); waiting = m.waiting;
+    dirty = true;
+  } catch (e) { stop(`The picture stopped. ${e.message}`); }
+};
+function paint() {
+  requestAnimationFrame(paint);
+  if (!dirty) return;
+  dirty = false;
+  const { palette: p, screen: s } = client, colors = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) colors[i] = 0xff000000 | p[i * 3 + 2] << 16 | p[i * 3 + 1] << 8 | p[i * 3];
+  for (let i = 0; i < 64000; i++) px[i] = colors[s[i]];
+  ctx.putImageData(image, 0, 0);
+}
+paint();
+setInterval(() => {
+  const t = performance.now(); got = got.filter(([a]) => a > t - 1000);
+  const n = got.reduce((a, b) => a + b[1], 0);
+  $('now').textContent = n.toLocaleString(); $('mid').textContent = got.reduce((a, b) => a + b[2], 0).toLocaleString(); $('left').textContent = waiting || 'none';
+  $('bar').firstChild.style.width = Math.min(100, n / (rate === Infinity ? 200000 : rate) * 100) + '%';
+}, 250);
+$('go').onclick = () => {
+  if (!loaded) return;
+  sound.start(); sound.reset();
+  client = new Client({ sound: sound.hooks }); got = []; run++; playing = true; $('start').hidden = true; held.clear(); own = 1;
+  worker.postMessage({ play: +$('level').value }); $('screen').focus();
+};
+// ---- controls ----
+const held = new Map(); let own = 1;
+const down = (who, k) => { if (held.get(who) === k) return; up(who); if (![...held.values()].includes(k)) worker.postMessage({ press: k }); held.set(who, k); };
+const up = who => { const k = held.get(who); if (k === undefined) return; held.delete(who); if (![...held.values()].includes(k)) worker.postMessage({ release: k }); };
+const all = () => { for (const k of [...held.keys()]) up(k); };
+for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => { if (playing && $('mute').getAttribute('aria-pressed') === 'false') sound.start(); }, { passive: true });
+const KEYS = { ArrowUp: KEY.up, ArrowDown: KEY.down, ArrowLeft: KEY.left, ArrowRight: KEY.right, KeyW: KEY.up, KeyS: KEY.down, KeyA: KEY.strafeLeft, KeyD: KEY.strafeRight, KeyF: KEY.fire, ControlLeft: KEY.fire, Space: KEY.use, KeyE: KEY.use, Tab: KEY.tab, Escape: KEY.escape, Enter: KEY.enter, KeyY: 121, KeyN: 110 };
+for (let i = 1; i < 8; i++) KEYS['Digit' + i] = 48 + i;
+addEventListener('keydown', e => { if (!playing || e.metaKey || !KEYS[e.code] || /BUTTON|SELECT/.test(e.target.tagName)) return; e.preventDefault(); if (!e.repeat) down(e.code, KEYS[e.code]); });
+addEventListener('keyup', e => up(e.code));
+addEventListener('blur', all); document.addEventListener('visibilitychange', () => { if (document.hidden) all(); });
+for (const b of document.querySelectorAll('[data-key]')) {
+  b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); down('p' + e.pointerId, KEY[b.dataset.key]); };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = e => up('p' + e.pointerId);
+}
+document.querySelector('[data-tap]').onclick = () => { own = own % 7 + 1; const k = 48 + own; down('w', k); setTimeout(() => up('w'), 60); };
+$('mute').onclick = e => { const on = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', on); sound.mute(on); };
+const knob = $('stick').firstChild;
+function stick(e) {
+  const r = $('stick').getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const f = Math.max(1, Math.hypot(x, y)); x /= f; y /= f;
+  knob.style.transform = `translate(${x * 80}%,${y * 80}%)`;
+  Math.abs(x) > .4 ? down('sx', x < 0 ? KEY.left : KEY.right) : up('sx'); Math.abs(y) > .35 ? down('sy', y < 0 ? KEY.up : KEY.down) : up('sy');
+}
+$('stick').onpointerdown = e => { e.preventDefault(); $('stick').setPointerCapture(e.pointerId); stick(e); };
+$('stick').onpointermove = e => { if (e.buttons) stick(e); };
+$('stick').onpointerup = $('stick').onpointercancel = () => { knob.style.transform = ''; up('sx'); up('sy'); };
+let drag;
+$('screen').onpointerdown = e => { $('screen').focus(); if (!playing) return; if (e.pointerType === 'mouse') { try { $('screen').requestPointerLock()?.catch?.(() => {}); } catch {} if (document.pointerLockElement) down('m', KEY.fire); } else drag = e.clientX; };
+$('screen').onpointermove = e => { if (drag !== undefined && e.pointerType !== 'mouse') { worker.postMessage({ turn: Math.round((e.clientX - drag) * 9) }); drag = e.clientX; } };
+addEventListener('pointerup', e => { up('m'); drag = undefined; });
+addEventListener('mousemove', e => { if (playing && document.pointerLockElement && e.movementX) worker.postMessage({ turn: e.movementX * 5 }); });
+self.rbi = { get client() { return client; }, sound };
+}
+</script></body></html>

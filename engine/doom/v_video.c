@@ -33,6 +33,7 @@
 #include "m_bbox.h"
 #include "m_misc.h"
 #include "v_video.h"
+#include "taf_rbi.h"
 #include "w_wad.h"
 #include "z_zone.h"
 
@@ -104,6 +105,7 @@ void V_CopyRect(int srcx, int srcy, byte *source,
 #endif 
 
     V_MarkRect(destx, desty, width, height); 
+    RBI_Copy(source, srcx, srcy, width, height, dest_screen, destx, desty);
  
     src = source + SCREENWIDTH * srcy + srcx; 
     dest = dest_screen + SCREENWIDTH * desty + destx; 
@@ -167,6 +169,7 @@ void V_DrawPatch(int x, int y, patch_t *patch)
 #endif
 
     V_MarkRect(x, y, SHORT(patch->width), SHORT(patch->height));
+    RBI_Stamp(dest_screen, x, y, patch, 0);
 
     col = 0;
     desttop = dest_screen + y * SCREENWIDTH + x;
@@ -231,6 +234,7 @@ void V_DrawPatchFlipped(int x, int y, patch_t *patch)
 #endif
 
     V_MarkRect (x, y, SHORT(patch->width), SHORT(patch->height));
+    RBI_Stamp(dest_screen, x, y, patch, 1);
 
     col = 0;
     desttop = dest_screen + y * SCREENWIDTH + x;

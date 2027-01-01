@@ -34,6 +34,7 @@
 #include "r_state.h"
 
 //#include "r_local.h"
+#include "taf_rbi.h"
 
 
 
@@ -311,6 +312,8 @@ void R_AddLine (seg_t*	line)
 	return;				
 	
     backsector = line->backsector;
+    RBI_Mark (RBI_SIDE, line->sidedef - sides);
+    if (backsector) RBI_Mark (RBI_SECTOR, backsector - sectors);
 
     // Single sided line?
     if (!backsector)
@@ -503,6 +506,8 @@ void R_Subsector (int num)
     sscount++;
     sub = &subsectors[num];
     frontsector = sub->sector;
+    RBI_Mark (RBI_SUB, num);
+    RBI_Mark (RBI_SECTOR, frontsector - sectors);
     count = sub->numlines;
     line = &segs[sub->firstline];
 
@@ -558,6 +563,7 @@ void R_RenderBSPNode (int bspnum)
     }
 		
     bsp = &nodes[bspnum];
+    RBI_Mark (RBI_NODE, bspnum);
     
     // Decide which side the view point is on.
     side = R_PointOnSide (viewx, viewy, bsp);

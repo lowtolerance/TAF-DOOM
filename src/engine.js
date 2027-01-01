@@ -111,7 +111,7 @@ export class Doom {
    * tells Doom which game it is. sound: play({ id, data, channel, volume, pan }), adjust, stop(channel)
    * and song(what, lump, value), where what is 'stop', 'play', 'pause', 'resume' or 'volume'.
    */
-  constructor({ module, wad, name = 'freedoom1.wad', storage = memoryStorage(), args = [], sound = null }) {
+  constructor({ module, wad, name = 'freedoom1.wad', storage = memoryStorage(), args = [], sound = null, rbi = false }) {
     const memory = () => this.#x.memory, bytes = (p, n) => new Uint8Array(memory().buffer, p, n);
     const wasi = files(storage, memory, s => { this.#log = (this.#log + s).slice(-2000); }, name);
     const imports = { taf: {
@@ -121,7 +121,7 @@ export class Doom {
         sound?.play({ id, data: () => bytes(p, n).slice(), channel, volume, pan }),
       stop: channel => sound?.stop(channel),
       song: (what, lump, value) => sound?.song?.(SONG[what], lump, value),
-      frame: (pixels, palette, lines, n) => { this.frames.push({ pixels: bytes(pixels, W * H).slice(), palette: this.#palette(bytes(palette, 1024)), lines: this.#lines(lines, n) }); },
+      frame: (pixels, palette, lines, n) => { this.frames.push({ pixels: bytes(pixels, W * H).slice(), palette: this.#palette(bytes(palette, 1024)), lines: this.#lines(lines, n), ...(rbi ? { log: this.#log32() } : {}) }); },
     }, wasi_snapshot_preview1: {} };
     for (const { module: from, name: fn } of WebAssembly.Module.imports(module)) if (from.startsWith('wasi'))
       imports[from][fn] = fn === 'proc_exit' ? code => { throw new Exit(code); } : wasi[fn] ?? (() => NOSYS);
@@ -131,8 +131,15 @@ export class Doom {
       const text = utf8.encode(String(arg));
       bytes(this.#x.taf_arg(text.length), text.length).set(text);
     }
+    if (rbi) this.#x.taf_rbi(1);
     this.#run(() => this.#x.taf_start());
   }
+  // What the frame drew, as numbers. See engine/doom/taf_rbi.c.
+  #log32() { const n = this.#x.taf_rbi_count(); return new Int32Array(this.#x.memory.buffer, this.#x.taf_rbi_log(), n).slice(); }
+  /** Parts of the level and textures, for render by instruction. what: node, sub, size, texture or moved. */
+  part(what, i) { const n = this.#x['taf_rbi_' + what](i); return new Int32Array(this.#x.memory.buffer, this.#x.taf_rbi_out(), n).slice(); }
+  bytes(at, n) { return new Uint8Array(this.#x.memory.buffer, at, n).slice(); }
+  ints(at, n) { return new Int32Array(this.#x.memory.buffer, at, n); }
 
   #lastPalette = null;
   #palette(raw) { // b, g, r, unused -> one shared array until the colors change

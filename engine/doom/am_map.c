@@ -44,6 +44,7 @@
 #include "dstrings.h"
 
 #include "am_map.h"
+#include "taf_rbi.h"
 
 
 // For use if I do walls with outsides/insides
@@ -834,6 +835,7 @@ void AM_Ticker (void)
 void AM_clearFB(int color)
 {
     memset(fb, color, f_w*f_h);
+    RBI_Box(0, 0, f_w, f_h, color);
 }
 
 
@@ -1006,6 +1008,8 @@ AM_drawFline
         DEH_fprintf(stderr, "fuck %d \r", fuck++);
 	return;
     }
+
+    RBI_Line(fl->a.x, fl->a.y, fl->b.x, fl->b.y, color);
 
 #define PUTDOT(xx,yy,cc) fb[(yy)*f_w+(xx)]=(cc)
 
@@ -1332,6 +1336,7 @@ void AM_drawMarks(void)
 void AM_drawCrosshair(int color)
 {
     fb[(f_w*(f_h+1))/2] = color; // single point for now
+    RBI_Box((f_w*(f_h+1))/2 % f_w, (f_w*(f_h+1))/2 / f_w, 1, 1, color);
 
 }
 

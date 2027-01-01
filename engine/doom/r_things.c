@@ -34,6 +34,7 @@
 #include "r_local.h"
 
 #include "doomstat.h"
+#include "taf_rbi.h"
 
 
 
@@ -539,6 +540,7 @@ void R_ProjectSprite (mobj_t* thing)
 	return;
     
     // store information in a vissprite
+    RBI_Thing (thing, lump, flip);
     vis = R_NewVisSprite ();
     vis->mobjflags = thing->flags;
     vis->scale = xscale<<detailshift;
@@ -727,6 +729,7 @@ void R_DrawPSprite (pspdef_t* psp)
 	vis->colormap = spritelights[MAXLIGHTSCALE-1];
     }
 	
+    RBI_Weapon (lump, flip, psp->sx, psp->sy, !!(psp->state->frame & FF_FULLBRIGHT), !vis->colormap);
     R_DrawVisSprite (vis, vis->x1, vis->x2);
 }
 

@@ -26,6 +26,7 @@
 #include "doomtype.h"
 
 #include "f_wipe.h"
+#include "taf_rbi.h"
 
 //
 //                       SCREEN WIPE PACKAGE
@@ -156,6 +157,7 @@ wipe_initMelt
 	if (y[i] > 0) y[i] = 0;
 	else if (y[i] == -16) y[i] = -15;
     }
+    RBI_Melt(y, width/2);
 
     return 0;
 }
@@ -176,6 +178,7 @@ wipe_doMelt
     boolean	done = true;
 
     width/=2;
+    RBI_Step(ticks);
 
     while (ticks--)
     {
@@ -236,6 +239,7 @@ wipe_StartScreen
 {
     wipe_scr_start = Z_Malloc(SCREENWIDTH * SCREENHEIGHT, PU_STATIC, NULL);
     I_ReadScreen(wipe_scr_start);
+    RBI_Keep();
     return 0;
 }
 

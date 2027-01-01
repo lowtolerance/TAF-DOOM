@@ -34,6 +34,7 @@
 
 #include "r_local.h"
 #include "r_sky.h"
+#include "taf_rbi.h"
 
 
 
@@ -862,7 +863,11 @@ void R_SetupFrame (player_t* player)
 //
 void R_RenderPlayerView (player_t* player)
 {	
+    extern int fuzzpos;
+    int fuzz = fuzzpos;
+
     R_SetupFrame (player);
+    RBI_Begin ();
 
     // Clear buffers.
     R_ClearClipSegs ();
@@ -885,6 +890,7 @@ void R_RenderPlayerView (player_t* player)
     NetUpdate ();
     
     R_DrawMasked ();
+    RBI_View (fuzz);
 
     // Check for new console commands.
     NetUpdate ();				

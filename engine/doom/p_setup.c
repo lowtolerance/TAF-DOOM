@@ -39,6 +39,7 @@
 #include "s_sound.h"
 
 #include "doomstat.h"
+#include "taf_rbi.h"
 
 
 void	P_SpawnMapThing (mapthing_t*	mthing);
@@ -767,6 +768,7 @@ P_SetupLevel
     S_Start ();			
 
     Z_FreeTags (PU_LEVEL, PU_PURGELEVEL-1);
+    RBI_Level ();
 
     // UNUSED W_Profile ();
     P_InitThinkers ();
